@@ -119,12 +119,24 @@ if (window.KOPTRI_APP) {
   setInterval(sinkronNominalDariAkar, 250);
 })();
 // === [END PATCH-ID: KOPTRI-P03] ===
-// === [START PATCH-ID: KOPTRI-P05] SINKRONISASI PELUNASAN TOP UP (POKOK + BUNGA + INSTAN) ===
+// === [START PATCH-ID: KOPTRI-P06] FIX SIMULATOR TOP UP + BUNGA & SEMBUNYIKAN KOTAK KUNING ===
 (function () {
   var LIST_REGULER = new Array(1000000, 1500000, 2000000, 2500000, 3000000, 3500000, 4000000, 4500000, 5000000);
   var lastRealPot = 0;
 
-  // Hitung kewajiban pelunasan penuh Reguler (Sisa Pokok + Sisa Bunga Tenor)
+  function sembunyikanKotakKuningBawaan() {
+    var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false), n;
+    while ((n = w.nextNode())) {
+      var t = (n.nodeValue || '').trim().toLowerCase();
+      if (t.indexOf('pilih jenis pinjaman untuk melihat syarat') === 0 || t.indexOf('syarat:') === 0) {
+        var box = n.parentElement;
+        if (box && box.id !== 'koptri-dynamic-note') {
+          box.style.setProperty('display', 'none', 'important');
+        }
+      }
+    }
+  }
+
   function hitungPelunasanRegulerSandbox(sb) {
     if (!sb || !sb.punyaReguler) return 0;
     var sisaPokok = Number(sb.sisaPokok) || 0;
@@ -177,6 +189,8 @@ if (window.KOPTRI_APP) {
   }
 
   function sinkronTopUpDenganBunga() {
+    sembunyikanKotakKuningBawaan();
+
     var sb = window.KOPTRI_SANDBOX;
     var cfg = window.KOPTRI_CFG;
     var selJ = document.getElementById('jenisPinjaman');
@@ -190,7 +204,6 @@ if (window.KOPTRI_APP) {
     if (jenis !== 'Top Up') return;
 
     if (sb.aktif) {
-      // MODE SANDBOX
       var lunasReg = hitungPelunasanRegulerSandbox(sb);
       var nomIns = Number(sb.nominalInstan) || 500000;
       var lunasIns = sb.punyaInstan ? (nomIns + Math.round(nomIns * 0.02)) : 0;
@@ -215,15 +228,12 @@ if (window.KOPTRI_APP) {
         });
       }
     } else {
-      // MODE REAL (Mengambil angka langsung dari hasil evaluasiPengajuanPinjaman di GAS)
       var uid = (window.STATE && STATE.user) ? STATE.user.id : '';
-      if (lastRealPot > 0) {
-        updateDropdownNominalTopUp(selN, selT, divDisp, lastRealPot);
-      }
+      if (lastRealPot > 0) updateDropdownNominalTopUp(selN, selT, divDisp, lastRealPot);
       var nomR = Number(selN.value) || 0;
       if (!uid || nomR < 500000) return;
 
-      var cacheKey = 'P05_REAL|' + uid + '|' + nomR;
+      var cacheKey = 'P06_REAL|' + uid + '|' + nomR;
       if (window.KOPTRI_CACHE && window.KOPTRI_CACHE[cacheKey]) {
         simB.innerHTML = window.KOPTRI_CACHE[cacheKey];
         return;
@@ -235,24 +245,17 @@ if (window.KOPTRI_APP) {
         var w = (r.data.anggota && r.data.anggota.wajibBulan) ? Number(r.data.anggota.wajibBulan) : 100000;
         lastRealPot = Number(h.potonganPelunasan) || 0;
 
-        // Jika nominal saat ini tidak mencukupi pelunasan penuh, perbarui dropdown
         if (h.danaDiterima <= 0 && lastRealPot > 0) {
           updateDropdownNominalTopUp(selN, selT, divDisp, lastRealPot);
           return;
         }
 
         var htm = window.KOPTRI_BUILD_HTML({
-          pokok: h.pokok,
-          admin: h.biayaAdmin,
-          pot: lastRealPot,
+          pokok: h.pokok, admin: h.biayaAdmin, pot: lastRealPot,
           lblPot: 'Pelunasan Pinjaman Sebelumnya<br><small style="color:#64748b">(Pokok + Sisa Bunga Tenor)</small>',
-          cair: h.danaDiterima,
-          tenor: r.data.tenorFinal,
-          cicil: h.cicilanPinjamanIni,
-          wajib: w,
-          lain: 0,
-          lblLain: '',
-          totalDepan: h.tagihanBulanDepan
+          cair: h.danaDiterima, tenor: r.data.tenorFinal,
+          cicil: h.cicilanPinjamanIni, wajib: w,
+          lain: 0, lblLain: '', totalDepan: h.tagihanBulanDepan
         });
         if (window.KOPTRI_CACHE) window.KOPTRI_CACHE[cacheKey] = htm;
         if (String(selJ.value).trim() === 'Top Up' && Number(selN.value) === nomR) {
@@ -262,16 +265,27 @@ if (window.KOPTRI_APP) {
     }
   }
 
+  // Daftarkan ke KOPTRI_APP agar otomatis dipanggil setiap kali KOPTRI_RUN selesai
   if (window.KOPTRI_APP) {
-    window.KOPTRI_APP.registerPatch('KOPTRI-P05', sinkronTopUpDenganBunga);
+    window.KOPTRI_APP.registerPatch('KOPTRI-P06', sinkronTopUpDenganBunga);
   }
 
-  document.addEventListener('change', function (e) {
-    if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
-      setTimeout(sinkronTopUpDenganBunga, 40);
+  // Tangkap klik tombol "Terapkan ke Layar" (#sb-apply) & perubahan dropdown
+  document.addEventListener('click', function (e) {
+    if (e.target && (e.target.id === 'sb-apply' || e.target.id === 'btnRefreshMobile')) {
+      setTimeout(sinkronTopUpDenganBunga, 20);
+      setTimeout(sinkronTopUpDenganBunga, 100);
     }
   }, true);
 
-  setTimeout(sinkronTopUpDenganBunga, 200);
+  document.addEventListener('change', function (e) {
+    if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
+      setTimeout(sinkronTopUpDenganBunga, 20);
+      setTimeout(sinkronTopUpDenganBunga, 80);
+    }
+  }, true);
+
+  setTimeout(sinkronTopUpDenganBunga, 150);
+  setTimeout(sinkronTopUpDenganBunga, 600);
 })();
-// === [END PATCH-ID: KOPTRI-P05] ===
+// === [END PATCH-ID: KOPTRI-P06] ===
