@@ -1,4 +1,4 @@
-// === [CORE: KP-4 V5 PART A] RENDERER & RINGKASAN ===
+// === [CORE: KP-4 V5 PART 1] RENDERER & RINGKASAN ===
 window.KOPTRI_BUILD_HTML = function (d) {
   var rows = new Array(
     '<div class="koptri-sim-box">',
@@ -55,18 +55,13 @@ window.KOPTRI_UPDATE_RINGKASAN = function () {
     }
   }
 };
-// === [CORE: KP-4 V5 PART B] LOGIKA FORM & KALKULASI PELUNASAN TOP UP + BUNGA ===
-window.KOPTRI_RUN = function (force) {
-  window.onJenisChange = function () {};
-  window.hitungSimulasi = function () {};
-  if (window.pasangKontrolBantu) window.pasangKontrolBantu();
-  window.KOPTRI_UPDATE_RINGKASAN();
-
+// === [CORE: KP-4 V5 PART 2] DROPDOWN & TENOR ===
+window.KOPTRI_SYNC_FORM = function () {
   var cfg = window.KOPTRI_CFG, sb = window.KOPTRI_SANDBOX;
-  if (!cfg || !sb) return;
+  if (!cfg || !sb) return null;
 
   var selJ = document.getElementById('jenisPinjaman'), selN = document.getElementById('nominalPinjaman'), selT = document.getElementById('tenorPinjaman');
-  if (!selJ || !selN || !selT) return;
+  if (!selJ || !selN || !selT) return null;
 
   if (selJ.hasAttribute('onchange')) selJ.removeAttribute('onchange');
   if (selN.hasAttribute('onchange')) selN.removeAttribute('onchange');
@@ -79,7 +74,6 @@ window.KOPTRI_RUN = function (force) {
   var tagIns = adaIns ? (sb.nominalInstan + Math.round(sb.nominalInstan * 0.02)) : 0;
   var wajibLunasTopUp = lunasRegPenuh + tagIns;
 
-  // 1. State Jenis Pinjaman
   var stateJ = (sisaRegPokok > 0 ? '1' : '0') + '|' + (adaIns ? '1' : '0');
   if (selJ.dataset.stateJ !== stateJ || selJ.options.length !== 3 || selJ.options[0].value !== 'Reguler') {
     selJ.dataset.stateJ = stateJ;
@@ -97,7 +91,6 @@ window.KOPTRI_RUN = function (force) {
     }
   }
 
-  // 2. State Nominal Pinjaman
   var jenis = selJ.value || 'Reguler';
   var list = (jenis === 'Instan') ? cfg.NOM_INSTAN : (jenis === 'Top Up' ? cfg.NOM_REG.filter(function (v) { return (v - Math.round(v * 0.01) - wajibLunasTopUp) > 0; }) : cfg.NOM_REG);
   if (!list || list.length === 0) list = new Array(0);
@@ -123,7 +116,6 @@ window.KOPTRI_RUN = function (force) {
     }
   }
 
-  // 3. Tenor Display
   var divDisp = document.getElementById('koptri-tenor-div');
   if (!divDisp) {
     divDisp = document.createElement('div'); divDisp.id = 'koptri-tenor-div';
@@ -138,30 +130,43 @@ window.KOPTRI_RUN = function (force) {
     selT.value = String(tenor);
   }
 
-  // 4. Note & Simulasi
   var nb = document.getElementById('koptri-dynamic-note');
   if (!nb && selJ.parentElement) { nb = document.createElement('div'); nb.id = 'koptri-dynamic-note'; nb.className = 'koptri-note-box'; selJ.parentElement.appendChild(nb); }
   if (nb && nb.dataset.j !== jenis) { nb.innerHTML = cfg.NOTE[jenis]; nb.dataset.j = jenis; }
 
-  var simB = document.getElementById('koptri-sim-box');
-  if (!simB && selT.parentElement) { simB = document.createElement('div'); simB.id = 'koptri-sim-box'; selT.parentElement.appendChild(simB); }
-  var uid = (window.STATE && STATE.user) ? STATE.user.id : '';
-  var sig = ['V5', sb.aktif, lunasRegPenuh, sb.cicilanReguler, adaIns, sb.nominalInstan, uid, jenis, nom].join('|');
+  return { selJ: selJ, selN: selN, selT: selT, divDisp: divDisp, jenis: jenis, nom: nom, tenor: tenor, sisaRegPokok: sisaRegPokok, adaIns: adaIns, tagIns: tagIns, wajibLunasTopUp: wajibLunasTopUp };
+};
+// === [CORE: KP-4 V5 PART 3] SIMULASI, SUBMIT & EVENT LISTENERS ===
+window.KOPTRI_RUN = function (force) {
+  window.onJenisChange = function () {};
+  window.hitungSimulasi = function () {};
+  if (window.pasangKontrolBantu) window.pasangKontrolBantu();
+  window.KOPTRI_UPDATE_RINGKASAN();
 
-  if (simB && (force || window.KOPTRI_LAST_SIG !== sig || !simB.innerHTML) && nom >= 500000) {
+  var st = window.KOPTRI_SYNC_FORM();
+  if (!st) return;
+
+  var sb = window.KOPTRI_SANDBOX;
+  var simB = document.getElementById('koptri-sim-box');
+  if (!simB && st.selT.parentElement) { simB = document.createElement('div'); simB.id = 'koptri-sim-box'; st.selT.parentElement.appendChild(simB); }
+
+  var uid = (window.STATE && STATE.user) ? STATE.user.id : '';
+  var sig = ['V5', sb.aktif, st.wajibLunasTopUp, sb.cicilanReguler, st.adaIns, sb.nominalInstan, uid, st.jenis, st.nom].join('|');
+
+  if (simB && (force || window.KOPTRI_LAST_SIG !== sig || !simB.innerHTML) && st.nom >= 500000) {
     window.KOPTRI_LAST_SIG = sig;
     if (sb.aktif) {
-      var adm = Math.round(nom * 0.01);
-      var pot = (jenis === 'Top Up') ? wajibLunasTopUp : 0;
-      var cair = Math.max(0, nom - adm - pot);
-      var cicil = (jenis === 'Instan') ? (nom + Math.round(nom * 0.02)) : (Math.round(nom / tenor) + Math.round((nom * 0.10) / 12));
-      var lain = (jenis === 'Instan' && sisaRegPokok > 0) ? sb.cicilanReguler : ((jenis === 'Reguler' && adaIns) ? tagIns : 0);
-      var lblLain = (jenis === 'Instan') ? 'Cicilan Pinjaman Reguler Berjalan' : 'Tagihan Pinjaman Instan Berjalan';
-      var ketSub = (tagIns > 0) ? '(Pokok + Bunga Reguler &amp; Instan)' : '(Pokok + Sisa Bunga Tenor)';
+      var adm = Math.round(st.nom * 0.01);
+      var pot = (st.jenis === 'Top Up') ? st.wajibLunasTopUp : 0;
+      var cair = Math.max(0, st.nom - adm - pot);
+      var cicil = (st.jenis === 'Instan') ? (st.nom + Math.round(st.nom * 0.02)) : (Math.round(st.nom / st.tenor) + Math.round((st.nom * 0.10) / 12));
+      var lain = (st.jenis === 'Instan' && st.sisaRegPokok > 0) ? sb.cicilanReguler : ((st.jenis === 'Reguler' && st.adaIns) ? st.tagIns : 0);
+      var lblLain = (st.jenis === 'Instan') ? 'Cicilan Pinjaman Reguler Berjalan' : 'Tagihan Pinjaman Instan Berjalan';
+      var ketSub = (st.tagIns > 0) ? '(Pokok + Bunga Reguler &amp; Instan)' : '(Pokok + Sisa Bunga Tenor)';
       simB.innerHTML = window.KOPTRI_BUILD_HTML({
-        pokok: nom, admin: adm, pot: pot,
+        pokok: st.nom, admin: adm, pot: pot,
         lblPot: 'Pelunasan Pinjaman Sebelumnya<br><small style="color:#64748b">' + ketSub + '</small>',
-        cair: cair, tenor: tenor, cicil: cicil, wajib: sb.wajibBulan,
+        cair: cair, tenor: st.tenor, cicil: cicil, wajib: sb.wajibBulan,
         lain: lain, lblLain: lblLain, totalDepan: sb.wajibBulan + lain + cicil
       });
     } else {
@@ -171,7 +176,7 @@ window.KOPTRI_RUN = function (force) {
         var h = r.data.hitungan;
         var w = (r.data.anggota && r.data.anggota.wajibBulan) ? Number(r.data.anggota.wajibBulan) : 100000;
         var lain = Math.max(0, h.tagihanBulanDepan - h.cicilanPinjamanIni - w);
-        var lblLain = (jenis === 'Instan') ? 'Cicilan Pinjaman Reguler Berjalan' : 'Tagihan Pinjaman Instan Berjalan';
+        var lblLain = (st.jenis === 'Instan') ? 'Cicilan Pinjaman Reguler Berjalan' : 'Tagihan Pinjaman Instan Berjalan';
         var htm = window.KOPTRI_BUILD_HTML({
           pokok: h.pokok, admin: h.biayaAdmin, pot: h.potonganPelunasan,
           lblPot: 'Pelunasan Pinjaman Sebelumnya<br><small style="color:#64748b">(Pokok + Sisa Bunga Tenor)</small>',
@@ -181,7 +186,7 @@ window.KOPTRI_RUN = function (force) {
         });
         window.KOPTRI_CACHE[sig] = htm;
         if (window.KOPTRI_LAST_SIG === sig) simB.innerHTML = htm;
-      }).portalHitungSimulasiKoptri(uid, jenis, nom);
+      }).portalHitungSimulasiKoptri(uid, st.jenis, st.nom);
     }
   }
 
@@ -192,11 +197,11 @@ window.KOPTRI_RUN = function (force) {
       e.preventDefault(); var kep = document.getElementById('keperluanPinjaman'), asli = btnSub.textContent;
       btnSub.disabled = true; btnSub.textContent = 'Mengirim ke GFORM...';
       google.script.run.withSuccessHandler(function (res) { btnSub.disabled = false; btnSub.textContent = asli; alert(res.message); if (res.ok && kep) kep.value = ''; })
-        .portalKirimKeSheetGform({ noFinger: uid, jenisPinjaman: selJ.value, nominal: Number(selN.value), keperluan: kep ? kep.value : '-' });
+        .portalKirimKeSheetGform({ noFinger: uid, jenisPinjaman: st.selJ.value, nominal: Number(st.selN.value), keperluan: kep ? kep.value : '-' });
     };
   }
 
-  if (window.KOPTRI_APP) window.KOPTRI_APP.runPatches({ force: force, selJ: selJ, selN: selN, selT: selT, divDisp: divDisp, jenis: jenis, nom: nom, tenor: tenor });
+  if (window.KOPTRI_APP) window.KOPTRI_APP.runPatches({ force: force, selJ: st.selJ, selN: st.selN, selT: st.selT, divDisp: st.divDisp, jenis: st.jenis, nom: st.nom, tenor: st.tenor });
 };
 
 (function () {
