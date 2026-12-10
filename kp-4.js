@@ -1,4 +1,4 @@
-// === [CORE: KP-4 PART A] RENDERER & RINGKASAN ===
+// === [CORE: KP-4 V3 PART 1] EVENT-DRIVEN ENGINE (ZERO BLINKING) ===
 window.KOPTRI_BUILD_HTML = function (d) {
   var rows = new Array(
     '<div class="koptri-sim-box">',
@@ -17,10 +17,9 @@ window.KOPTRI_BUILD_HTML = function (d) {
   return rows.join('');
 };
 
-window.KOPTRI_RUN = function (force) {
-  if (window.pasangKontrolBantu) window.pasangKontrolBantu();
-  var cfg = window.KOPTRI_CFG, sb = window.KOPTRI_SANDBOX;
-  if (!cfg || !sb) return;
+window.KOPTRI_UPDATE_RINGKASAN = function () {
+  var sb = window.KOPTRI_SANDBOX;
+  if (!sb) return;
 
   var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false), n, wCard = null, pCard = null;
   while ((n = w.nextNode())) {
@@ -54,31 +53,54 @@ window.KOPTRI_RUN = function (force) {
       prog.innerHTML = '<div class="tenor-progress-meta"><span>Progres Tenor</span><span>' + (ada ? sb.tenorJalan + ' / ' + sb.tenorTotal + ' Bulan' : '-/-') + '</span></div><div class="tenor-bar-bg"><div class="tenor-bar-fill" style="width:' + pct + '%"></div></div>';
     }
   }
+};
+// === [END CORE: KP-4 V3 PART 1] ===
+// === [CORE: KP-4 V3 PART 2] DROPDOWN STATE-CHECKED & EVENT LISTENERS ===
+window.KOPTRI_RUN = function (force) {
+  if (window.pasangKontrolBantu) window.pasangKontrolBantu();
+  window.KOPTRI_UPDATE_RINGKASAN();
+
+  var cfg = window.KOPTRI_CFG, sb = window.KOPTRI_SANDBOX;
+  if (!cfg || !sb) return;
+
   var selJ = document.getElementById('jenisPinjaman'), selN = document.getElementById('nominalPinjaman'), selT = document.getElementById('tenorPinjaman');
   if (!selJ || !selN || !selT) return;
 
+  var valTot = document.getElementById('valTotalSimpanan');
   var sisaReg = sb.aktif ? (sb.punyaReguler ? sb.sisaPokok : 0) : (valTot ? (Number((valTot.textContent || '').replace(/[^\d]/g, '')) || 0) : 0);
   var adaIns = sb.aktif ? sb.punyaInstan : false;
   var tagIns = adaIns ? (sb.nominalInstan + Math.round(sb.nominalInstan * 0.02)) : 0;
   var wajibLunasTopUp = sisaReg + tagIns;
 
-  if (selJ.options.length !== 3 || selJ.options[0].value !== 'Reguler') {
+  // Cek State Jenis Pinjaman (Hanya ubah DOM jika status benar-benar berubah!)
+  var stateJenisKey = (sisaReg > 0 ? '1' : '0') + '|' + (adaIns ? '1' : '0');
+  if (selJ.dataset.stateKey !== stateJenisKey || selJ.options.length !== 3 || selJ.options[0].value !== 'Reguler') {
+    selJ.dataset.stateKey = stateJenisKey;
     selJ.innerHTML = '<option value="Reguler">Reguler</option><option value="Top Up">Top Up</option><option value="Instan">Instan</option>';
-    selJ.value = (sisaReg > 0) ? 'Top Up' : 'Reguler';
-  }
-  selJ.options[0].disabled = (sisaReg > 0); selJ.options[0].textContent = (sisaReg > 0) ? 'Reguler (Nonaktif - Ada Pinjaman Aktif)' : 'Reguler';
-  selJ.options[1].disabled = (sisaReg <= 0); selJ.options[1].textContent = (sisaReg <= 0) ? 'Top Up (Khusus Pinjaman Aktif)' : 'Top Up';
-  selJ.options[2].disabled = adaIns; selJ.options[2].textContent = adaIns ? 'Instan (Nonaktif - Ada Instan Aktif)' : 'Instan';
-  if (selJ.options[selJ.selectedIndex] && selJ.options[selJ.selectedIndex].disabled) {
-    for (var x = 0; x < 3; x++) if (!selJ.options[x].disabled) { selJ.selectedIndex = x; break; }
+    selJ.options[0].disabled = (sisaReg > 0);
+    selJ.options[0].textContent = (sisaReg > 0) ? 'Reguler (Nonaktif - Ada Pinjaman Aktif)' : 'Reguler';
+    selJ.options[1].disabled = (sisaReg <= 0);
+    selJ.options[1].textContent = (sisaReg <= 0) ? 'Top Up (Khusus Pinjaman Aktif)' : 'Top Up';
+    selJ.options[2].disabled = adaIns;
+    selJ.options[2].textContent = adaIns ? 'Instan (Nonaktif - Ada Instan Aktif)' : 'Instan';
+    
+    if (sisaReg > 0 && selJ.value === 'Reguler') selJ.value = 'Top Up';
+    else if (sisaReg <= 0 && selJ.value === 'Top Up') selJ.value = 'Reguler';
+    if (selJ.options[selJ.selectedIndex] && selJ.options[selJ.selectedIndex].disabled) {
+      for (var x = 0; x < 3; x++) if (!selJ.options[x].disabled) { selJ.selectedIndex = x; break; }
+    }
   }
 
   var jenis = selJ.value || 'Reguler';
   var list = (jenis === 'Instan') ? cfg.NOM_INSTAN : (jenis === 'Top Up' ? cfg.NOM_REG.filter(function (v) { return (v - Math.round(v * 0.01) - wajibLunasTopUp) > 0; }) : cfg.NOM_REG);
   if (!list || list.length === 0) list = new Array(0);
 
-  if (selN.options.length !== list.length || Number(selN.options[0].value) !== list[0]) {
-    var pv = Number(selN.value) || 0; selN.innerHTML = '';
+  // Cek State Nominal (Hanya ubah DOM jika daftar nominal berubah!)
+  var listKey = list.join(',');
+  if (selN.dataset.listKey !== listKey) {
+    selN.dataset.listKey = listKey;
+    var pv = Number(selN.value) || 0;
+    selN.innerHTML = '';
     for (var k = 0; k < list.length; k++) {
       var o = document.createElement('option'); o.value = String(list[k]);
       o.textContent = list[k] > 0 ? ('Rp ' + list[k].toLocaleString('id-ID')) : 'Plafon Maksimal Tercapai';
@@ -87,6 +109,7 @@ window.KOPTRI_RUN = function (force) {
     selN.value = (list.indexOf(pv) !== -1) ? String(pv) : String(list[0]);
   }
 
+  // Update Tenor Display
   var divDisp = document.getElementById('koptri-tenor-div');
   if (!divDisp) {
     divDisp = document.createElement('div'); divDisp.id = 'koptri-tenor-div';
@@ -101,14 +124,16 @@ window.KOPTRI_RUN = function (force) {
     selT.value = String(tenor);
   }
 
+  // Update Note
   var nb = document.getElementById('koptri-dynamic-note');
   if (!nb && selJ.parentElement) { nb = document.createElement('div'); nb.id = 'koptri-dynamic-note'; nb.className = 'koptri-note-box'; selJ.parentElement.appendChild(nb); }
   if (nb && nb.dataset.j !== jenis) { nb.innerHTML = cfg.NOTE[jenis]; nb.dataset.j = jenis; }
 
+  // Update Simulasi
   var simB = document.getElementById('koptri-sim-box');
   if (!simB && selT.parentElement) { simB = document.createElement('div'); simB.id = 'koptri-sim-box'; selT.parentElement.appendChild(simB); }
   var uid = (window.STATE && STATE.user) ? STATE.user.id : '';
-  var sig = ['CORE', sb.aktif, sisaReg, sb.cicilanReguler, adaIns, sb.nominalInstan, uid, jenis, nom].join('|');
+  var sig = ['KP4V3', sb.aktif, sisaReg, sb.cicilanReguler, adaIns, sb.nominalInstan, uid, jenis, nom].join('|');
 
   if (simB && (force || window.KOPTRI_LAST_SIG !== sig || !simB.innerHTML) && nom >= 500000) {
     window.KOPTRI_LAST_SIG = sig;
@@ -133,6 +158,7 @@ window.KOPTRI_RUN = function (force) {
     }
   }
 
+  // Bind Submit
   var btnSub = document.getElementById('btnSubmitPinjaman');
   if (btnSub && !btnSub.dataset.gformBound) {
     btnSub.dataset.gformBound = '1';
@@ -144,16 +170,38 @@ window.KOPTRI_RUN = function (force) {
     };
   }
 
-  // Eksekusi semua patch tambahan dari kp-perbaikan.js di urutan paling akhir
   if (window.KOPTRI_APP) {
     window.KOPTRI_APP.runPatches({ force: force, selJ: selJ, selN: selN, selT: selT, divDisp: divDisp, jenis: jenis, nom: nom, tenor: tenor });
   }
 };
 
-document.addEventListener('change', function (e) {
-  if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
-    e.target.blur(); window.KOPTRI_RUN(true);
-    setTimeout(function () { window.KOPTRI_RUN(true); }, 30);
-  }
-}, true);
-setInterval(function () { window.KOPTRI_RUN(false); }, 250);
+// Event-Driven Triggers (Tanpa setInterval 250ms yang bikin blink!)
+(function () {
+  if (window.__KP4_V3_BOUND__) return;
+  window.__KP4_V3_BOUND__ = true;
+
+  document.addEventListener('change', function (e) {
+    if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
+      e.target.blur();
+      window.KOPTRI_RUN(true);
+    }
+  }, true);
+
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t) return;
+    if (t.id === 'sb-apply' || t.id === 'btnRefreshMobile' || t.id === 'btnLogin' || t.closest('.tab-btn')) {
+      setTimeout(function () { window.KOPTRI_RUN(true); }, 60);
+    }
+  }, true);
+
+  // Interval lambat (1.5 detik) khusus menjaga tombol header & kartu tetap rapi jika layar baru dirender ulang oleh GAS
+  setInterval(function () {
+    if (window.pasangKontrolBantu) window.pasangKontrolBantu();
+    window.KOPTRI_UPDATE_RINGKASAN();
+  }, 1500);
+
+  setTimeout(function () { window.KOPTRI_RUN(true); }, 200);
+  setTimeout(function () { window.KOPTRI_RUN(true); }, 800);
+})();
+// === [END CORE: KP-4 V3 PART 2] ===
