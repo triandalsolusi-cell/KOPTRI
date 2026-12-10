@@ -9,21 +9,34 @@ if (window.KOPTRI_APP) {
   });
 }
 // === [END PATCH-ID: KOPTRI-P01] ===
-// === [START PATCH-ID: KOPTRI-P02] ANTI-BLINKING DROPDOWN SAAT DIKLIK ===
+// === [START PATCH-ID: KOPTRI-P03] STOP BLINKING TOTAL SAAT POPUP DROPDOWN TERBUKA ===
 (function () {
-  var origRun = window.KOPTRI_RUN;
-  if (typeof origRun === 'function' && !origRun.__antiBlinkWrapped) {
-    var wrappedRun = function (force) {
-      var selJ = document.getElementById('jenisPinjaman');
-      var selN = document.getElementById('nominalPinjaman');
-      // Jika user sedang membuka popup picker Jenis atau Nominal, tunda render ulang DOM sampai pilihan selesai
-      if (!force && (document.activeElement === selJ || document.activeElement === selN)) {
-        return;
+  var pauseUntil = 0;
+
+  // Tahan eksekusi DOM dropdown selama 4 detik sejak user menyentuh/membuka select
+  ['touchstart', 'mousedown', 'focus'].forEach(function (evt) {
+    document.addEventListener(evt, function (e) {
+      if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
+        pauseUntil = Date.now() + 4000;
       }
-      return origRun.apply(this, arguments);
+    }, true);
+  });
+
+  // Begitu user selesai memilih (change), langsung buka kunci dan update seketika
+  document.addEventListener('change', function (e) {
+    if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
+      pauseUntil = 0;
+    }
+  }, true);
+
+  var baseRun = window.KOPTRI_RUN;
+  if (typeof baseRun === 'function' && !baseRun.__p03Guarded) {
+    var guardedRun = function (force) {
+      if (!force && Date.now() < pauseUntil) return;
+      return baseRun.apply(this, arguments);
     };
-    wrappedRun.__antiBlinkWrapped = true;
-    window.KOPTRI_RUN = wrappedRun;
+    guardedRun.__p03Guarded = true;
+    window.KOPTRI_RUN = guardedRun;
   }
 })();
-// === [END PATCH-ID: KOPTRI-P02] ===
+// === [END PATCH-ID: KOPTRI-P03] ===
