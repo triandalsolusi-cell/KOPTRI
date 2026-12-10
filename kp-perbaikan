@@ -129,19 +129,44 @@
       }
     }
   };
-// === [START PATCH-ID: KOPTRI-P02] TENOR REAL-TIME TANPA TUNGGU PICKER MOBILE ===
+// === [START PATCH-ID: KOPTRI-P03] KUNCI OPSI JENIS & TENOR SEKETIKA ANTI-BENTROK ===
 (function () {
-  var lastNomVal = '';
-  var lastJenisVal = '';
+  // Hentikan loop lama dari kp-4.js agar tidak menimpa ulang dropdown & tenor
+  window.KOPTRI_RUN = function () {};
 
-  function paksaSinkronTenorMobile() {
+  function sinkronTotalKoptri() {
     var cfg = window.KOPTRI_CFG;
+    var sb = window.KOPTRI_SANDBOX;
+    if (!cfg || !sb) return;
+
     var selJ = document.getElementById('jenisPinjaman');
     var selN = document.getElementById('nominalPinjaman');
     var selT = document.getElementById('tenorPinjaman');
-    if (!cfg || !selJ || !selN || !selT) return;
+    var valTot = document.getElementById('valTotalSimpanan');
+    if (!selJ || !selN || !selT) return;
 
-    // Pastikan kotak display read-only terpasang menggantikan select Tenor bawaan
+    // 1. Pastikan opsi Jenis Pinjaman langsung dikunci ke (Reguler, Top Up, Instan) sejak milidetik pertama
+    if (selJ.options.length !== 3 || selJ.options[0].value !== 'Reguler') {
+      selJ.innerHTML = '<option value="Reguler">Reguler</option><option value="Top Up">Top Up</option><option value="Instan">Instan</option>';
+    }
+
+    var sisaReg = sb.aktif ? (sb.punyaReguler ? sb.sisaPokok : 0) : (valTot ? (Number((valTot.textContent || '').replace(/[^\d]/g, '')) || 0) : 0);
+    var adaIns = sb.aktif ? sb.punyaInstan : false;
+
+    selJ.options[0].disabled = (sisaReg > 0);
+    selJ.options[0].textContent = (sisaReg > 0) ? 'Reguler (Nonaktif - Ada Pinjaman Aktif)' : 'Reguler';
+    selJ.options[1].disabled = (sisaReg <= 0);
+    selJ.options[1].textContent = (sisaReg <= 0) ? 'Top Up (Khusus Pinjaman Aktif)' : 'Top Up';
+    selJ.options[2].disabled = adaIns;
+    selJ.options[2].textContent = adaIns ? 'Instan (Nonaktif - Ada Instan Aktif)' : 'Instan';
+
+    if (selJ.options[selJ.selectedIndex] && selJ.options[selJ.selectedIndex].disabled) {
+      for (var x = 0; x < 3; x++) {
+        if (!selJ.options[x].disabled) { selJ.selectedIndex = x; break; }
+      }
+    }
+
+    // 2. Pastikan kotak display Tenor read-only terpasang
     var disp = document.getElementById('koptri-tenor-display');
     if (!disp) {
       disp = document.createElement('input');
@@ -153,33 +178,32 @@
       selT.parentElement.insertBefore(disp, selT);
     }
 
-    // Baca langsung nilai .value saat ini (Android WebView memperbarui .value segera saat item di-tap di roda picker)
-    var jenisNow = String(selJ.value || 'Reguler').trim();
-    var nomNow = Number(selN.value) || 0;
-    if (nomNow <= 0 && selN.options.length > 0) {
-      nomNow = Number(selN.options[0].value) || 0;
-    }
-
+    // 3. Hitung & tampilkan Tenor seketika berdasarkan pilihan aktual
+    var jenisNow = selJ.value || 'Reguler';
+    var nomNow = Number(selN.value) || (selN.options.length > 0 ? Number(selN.options[0].value) : 0);
     var tenor = cfg.hitungTenor(jenisNow, nomNow);
     var teksTenor = tenor + ' Bulan';
 
-    if (disp.value !== teksTenor) {
-      disp.value = teksTenor;
-    }
+    if (disp.value !== teksTenor) disp.value = teksTenor;
     if (selT.options.length !== 1 || Number(selT.value) !== tenor) {
       selT.innerHTML = '<option value="' + tenor + '">' + teksTenor + '</option>';
       selT.value = String(tenor);
     }
-
-    // Jika nilai jenis atau nominal berubah di picker, langsung picu update kotak simulasi juga
-    if (jenisNow !== lastJenisVal || String(nomNow) !== lastNomVal) {
-      lastJenisVal = jenisNow;
-      lastNomVal = String(nomNow);
-      if (window.KOPTRI_OVERRIDE) window.KOPTRI_OVERRIDE(true);
-    }
   }
 
-  // Polling cepat 80ms khusus membaca nilai .value picker mobile tanpa menunggu event blur/tap luar
-  setInterval(paksaSinkronTenorMobile, 80);
+  // Trigger langsung saat user memilih item di popup Android (tanpa perlu tap layar lagi)
+  document.addEventListener('change', function (e) {
+    if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
+      sinkronTotalKoptri();
+      if (window.KOPTRI_OVERRIDE) window.KOPTRI_OVERRIDE(true);
+      setTimeout(function () {
+        sinkronTotalKoptri();
+        if (window.KOPTRI_OVERRIDE) window.KOPTRI_OVERRIDE(true);
+      }, 30);
+    }
+  }, true);
+
+  sinkronTotalKoptri();
+  setInterval(sinkronTotalKoptri, 100);
 })();
-// === [END PATCH-ID: KOPTRI-P02] ===
+// === [END PATCH-ID: KOPTRI-P03] ===
