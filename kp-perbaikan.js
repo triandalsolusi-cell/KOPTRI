@@ -676,3 +676,71 @@ window.KOPTRI_HELPER_P08 = {
   setInterval(aktifkanKlikKartu, 500);
 })();
 // === [END PATCH-ID: KOPTRI-P08-PART3] ===
+// === [START PATCH-ID: KOPTRI-P10] DESAIN ELEGAN 2 KARTU RINGKASAN & IURAN 100RB/BLN ===
+(function () {
+  var stElegan = document.createElement('style');
+  stElegan.textContent = [
+    '.koptri-ringkasan-2col { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px !important; align-items: stretch !important; }',
+    '.portal-card-wajib { background: linear-gradient(145deg, #f0fdf4 0%, #dcfce7 100%) !important; border: 1px solid #86efac !important; border-radius: 16px !important; padding: 15px 14px 12px !important; box-shadow: 0 4px 12px rgba(16, 185, 129, 0.08) !important; display: flex !important; flex-direction: column !important; justify-content: space-between !important; min-height: 138px !important; }',
+    '.portal-card-pinjaman { background: linear-gradient(145deg, #fffbeb 0%, #fef3c7 100%) !important; border: 1px solid #fcd34d !important; border-radius: 16px !important; padding: 15px 14px 12px !important; box-shadow: 0 4px 12px rgba(245, 158, 11, 0.08) !important; display: flex !important; flex-direction: column !important; justify-content: space-between !important; min-height: 138px !important; }',
+    '.portal-card-wajib > div:not(.koptri-card-hint):not(.wajib-info-wrap), .portal-card-pinjaman > div:not(.koptri-card-hint):not(.tenor-progress-wrap) { background: transparent !important; border: none !important; box-shadow: none !important; padding: 0 !important; margin: 0 !important; }',
+    '.portal-card-wajib .card-lbl, .portal-card-pinjaman .card-lbl { font-size: 11px !important; font-weight: 700 !important; letter-spacing: 0.2px !important; opacity: 0.85 !important; margin-bottom: 4px !important; }',
+    '.portal-card-wajib .card-val, .portal-card-pinjaman .card-val { font-size: 19px !important; font-weight: 800 !important; letter-spacing: -0.3px !important; font-variant-numeric: tabular-nums !important; line-height: 1.2 !important; }',
+    '.portal-card-wajib * { color: #064e3b !important; }',
+    '.portal-card-pinjaman * { color: #78350f !important; }',
+    '.wajib-info-wrap { margin-top: 10px !important; padding-top: 8px !important; border-top: 1px dashed rgba(6, 78, 59, 0.2) !important; font-size: 11px !important; font-weight: 600 !important; display: flex !important; justify-content: space-between !important; align-items: center !important; }',
+    '.tenor-progress-wrap { margin-top: 10px !important; padding-top: 8px !important; border-top: 1px dashed rgba(120, 53, 15, 0.2) !important; }',
+    '.tenor-progress-meta { font-size: 11px !important; font-weight: 600 !important; margin-bottom: 5px !important; }',
+    '.portal-card-wajib .koptri-card-hint, .portal-card-pinjaman .koptri-card-hint { margin-top: 10px !important; padding: 5px 8px !important; border-radius: 8px !important; font-size: 11px !important; font-weight: 700 !important; }',
+    '.portal-card-wajib .koptri-card-hint { background: rgba(16, 185, 129, 0.12) !important; color: #065f46 !important; }',
+    '.portal-card-pinjaman .koptri-card-hint { background: rgba(245, 158, 11, 0.14) !important; color: #92400e !important; }'
+  ].join('\n');
+  document.head.appendChild(stElegan);
+
+  function rapikanKartuEleganP10() {
+    var cWajib = document.querySelector('.portal-card-wajib');
+    var cPinj = document.querySelector('.portal-card-pinjaman');
+
+    if (cWajib) {
+      var innerW = cWajib.querySelectorAll('div');
+      for (var i = 0; i < innerW.length; i++) {
+        var d = innerW[i];
+        if (!d.classList.contains('koptri-card-hint') && !d.classList.contains('wajib-info-wrap')) {
+          d.style.cssText = 'border:none!important;background:transparent!important;padding:0!important;box-shadow:none!important;';
+        }
+      }
+      var info = cWajib.querySelector('.wajib-info-wrap');
+      if (!info) {
+        info = document.createElement('div');
+        info.className = 'wajib-info-wrap';
+        info.innerHTML = '<span>Iuran Wajib</span><span>Rp 100.000/bln</span>';
+        var hintW = cWajib.querySelector('.koptri-card-hint');
+        if (hintW) cWajib.insertBefore(info, hintW);
+        else cWajib.appendChild(info);
+      }
+    }
+
+    if (cPinj) {
+      var innerP = cPinj.querySelectorAll('div');
+      for (var j = 0; j < innerP.length; j++) {
+        var dp = innerP[j];
+        if (!dp.classList.contains('koptri-card-hint') && !dp.classList.contains('tenor-progress-wrap') && !dp.classList.contains('tenor-progress-meta') && !dp.classList.contains('tenor-bar-bg') && !dp.classList.contains('tenor-bar-fill')) {
+          dp.style.cssText = 'border:none!important;background:transparent!important;padding:0!important;box-shadow:none!important;';
+        }
+      }
+    }
+
+    if (window.STATE && STATE.user && !STATE.user.wajibBulan) {
+      STATE.user.wajibBulan = 100000;
+    }
+  }
+
+  if (window.KOPTRI_APP) {
+    window.KOPTRI_APP.registerPatch('KOPTRI-P10', rapikanKartuEleganP10);
+  }
+
+  rapikanKartuEleganP10();
+  setInterval(rapikanKartuEleganP10, 400);
+})();
+// === [END PATCH-ID: KOPTRI-P10] ===
+
