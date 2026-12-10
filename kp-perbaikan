@@ -9,18 +9,25 @@ if (window.KOPTRI_APP) {
   });
 }
 // === [END PATCH-ID: KOPTRI-P01] ===
-// === [START PATCH-ID: KOPTRI-P02] PAKSA DAFTAR NOMINAL SESUAI LOGIKA PRODUK ===
+// === [START PATCH-ID: KOPTRI-P03] OVERRIDE AKAR DATA STATE.CONFIG & DROPDOWN NOMINAL ===
 (function () {
-  // Pastikan array nominal selalu utuh (tidak bergantung pada kp-1.js)
   var LIST_INSTAN = new Array(500000, 600000, 700000, 800000, 900000);
   var LIST_REGULER = new Array(1000000, 1500000, 2000000, 2500000, 3000000, 3500000, 4000000, 4500000, 5000000);
 
-  if (window.KOPTRI_CFG) {
-    window.KOPTRI_CFG.NOM_INSTAN = LIST_INSTAN;
-    window.KOPTRI_CFG.NOM_REG = LIST_REGULER;
+  function perbaikiAkarStateConfig() {
+    if (window.STATE && STATE.config) {
+      STATE.config.simpananWajibBulanan = 100000;
+      STATE.config.jenisList = new Array(
+        { nama: 'Reguler', bungaPersen: 0.8333, opsiNominal: LIST_REGULER, opsiTenor: new Array(2, 3, 5) },
+        { nama: 'Top Up', bungaPersen: 0.8333, opsiNominal: LIST_REGULER, opsiTenor: new Array(2, 3, 5) },
+        { nama: 'Instan', bungaPersen: 2.0, opsiNominal: LIST_INSTAN, opsiTenor: new Array(1) }
+      );
+    }
   }
 
-  function validasiDropdownNominal() {
+  function sinkronNominalDariAkar() {
+    perbaikiAkarStateConfig();
+
     var sb = window.KOPTRI_SANDBOX || {};
     var selJ = document.getElementById('jenisPinjaman');
     var selN = document.getElementById('nominalPinjaman');
@@ -45,29 +52,25 @@ if (window.KOPTRI_APP) {
     } else if (jenis === 'Top Up') {
       for (var i = 0; i < LIST_REGULER.length; i++) {
         var v = LIST_REGULER[i];
-        var danaBersih = v - Math.round(v * 0.01) - wajibLunasTopUp;
-        if (danaBersih > 0) target.push(v);
+        if ((v - Math.round(v * 0.01) - wajibLunasTopUp) > 0) target.push(v);
       }
     } else {
       target = LIST_REGULER.slice();
     }
 
-    // Bandingkan seluruh isi array satu per satu
-    var perluUpdate = (selN.options.length !== Math.max(1, target.length));
-    if (!perluUpdate) {
+    // Cek apakah opsi di DOM masih mengandung angka lama (misal 10.000.000 atau berbeda dari target)
+    var perluGanti = (selN.options.length !== Math.max(1, target.length));
+    if (!perluGanti) {
       if (target.length === 0) {
-        if (Number(selN.options[0].value) !== 0) perluUpdate = true;
+        if (Number(selN.options[0].value) !== 0) perluGanti = true;
       } else {
         for (var j = 0; j < target.length; j++) {
-          if (Number(selN.options[j].value) !== target[j]) {
-            perluUpdate = true;
-            break;
-          }
+          if (Number(selN.options[j].value) !== target[j]) { perluGanti = true; break; }
         }
       }
     }
 
-    if (perluUpdate) {
+    if (perluGanti) {
       var prevVal = Number(selN.value) || 0;
       selN.innerHTML = '';
       if (target.length === 0) {
@@ -85,7 +88,6 @@ if (window.KOPTRI_APP) {
         selN.value = (target.indexOf(prevVal) !== -1) ? String(prevVal) : String(target[0]);
       }
 
-      // Update Tenor & Rincian Simulasi seketika setelah daftar nominal diperbaiki
       var nomAktif = Number(selN.value) || 0;
       var tenor = (jenis === 'Instan') ? 1 : (nomAktif <= 2000000 ? 2 : (nomAktif <= 3000000 ? 3 : 5));
       var teksTenor = tenor + ' Bulan';
@@ -98,17 +100,22 @@ if (window.KOPTRI_APP) {
     }
   }
 
+  // Override fungsi bawaan HTML agar tidak pernah mengembalikan daftar 1jt-10jt
+  window.initFormDropdowns = sinkronNominalDariAkar;
+  window.onJenisChange = sinkronNominalDariAkar;
+
   if (window.KOPTRI_APP) {
-    window.KOPTRI_APP.registerPatch('KOPTRI-P02', validasiDropdownNominal);
+    window.KOPTRI_APP.registerPatch('KOPTRI-P03', sinkronNominalDariAkar);
   }
 
   document.addEventListener('change', function (e) {
     if (e.target && e.target.id === 'jenisPinjaman') {
-      validasiDropdownNominal();
-      setTimeout(validasiDropdownNominal, 30);
+      sinkronNominalDariAkar();
+      setTimeout(sinkronNominalDariAkar, 30);
     }
   }, true);
 
-  setInterval(validasiDropdownNominal, 300);
+  sinkronNominalDariAkar();
+  setInterval(sinkronNominalDariAkar, 250);
 })();
-// === [END PATCH-ID: KOPTRI-P02] ===
+// === [END PATCH-ID: KOPTRI-P03] ===
