@@ -239,3 +239,104 @@ window.KOPTRI_SYNC_UI = function () {
   setInterval(function () { jalankanSimulasiKoptri(false); }, 150);
 })();
 // === [END PATCH-ID: KOPTRI-P05-CLEAN-3] ===
+// === [START PATCH-ID: KOPTRI-P06] REFRESH MANDIRI, PULL-TO-REFRESH, TOAST & CSS ===
+(function () {
+  // 1. CSS Notifikasi Toast & Tata Letak Rata Kanan
+  var stFix = document.createElement('style');
+  stFix.textContent = [
+    '.koptri-sim-row { display:flex !important; justify-content:space-between !important; align-items:flex-start !important; gap:12px !important; padding:5px 0 !important; border-bottom:1px dashed #e2e8f0 !important; }',
+    '.koptri-sim-row span:first-child { flex:1 !important; text-align:left !important; }',
+    '.koptri-sim-row span:last-child { white-space:nowrap !important; text-align:right !important; font-variant-numeric:tabular-nums !important; }',
+    '#koptri-toast { position:fixed; top:-55px; left:50%; transform:translateX(-50%); background:#0f766e; color:#fff; padding:9px 18px; border-radius:999px; font-size:12px; font-weight:700; z-index:10005; box-shadow:0 6px 18px rgba(0,0,0,0.25); transition:top 0.3s ease; white-space:nowrap; }',
+    '#koptri-toast.show { top:16px; }'
+  ].join('\n');
+  document.head.appendChild(stFix);
+
+  // 2. Fungsi Pop-up / Toast Notifikasi Pembaruan
+  window.koptriShowToast = function (pesan) {
+    var t = document.getElementById('koptri-toast');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'koptri-toast';
+      document.body.appendChild(t);
+    }
+    t.textContent = pesan;
+    t.classList.add('show');
+    setTimeout(function () { t.classList.remove('show'); }, 2400);
+  };
+
+  // 3. Fungsi Refresh Mandiri (Memuat Ulang Script GitHub & Data Spreadsheet)
+  window.koptriMobileRefresh = function (btnEl) {
+    var uid = (window.STATE && STATE.user && STATE.user.id) ? STATE.user.id : sessionStorage.getItem('KOPTRI_DEV_LOGIN_ID');
+    if (btnEl) btnEl.style.opacity = '0.5';
+    window.koptriShowToast('Memperbarui aplikasi & data...');
+
+    var ghHost = 'triandalsolusi-cell.github.io';
+    var base = 'https://' + ghHost + '/KOPTRI/';
+    var sc = document.createElement('script');
+    sc.src = base + 'kp-perbaikan.js?v=' + Date.now();
+    sc.async = false;
+    sc.onload = sc.onerror = function () {
+      if (!uid) {
+        if (btnEl) btnEl.style.opacity = '1';
+        window.koptriShowToast('Aplikasi berhasil diperbarui');
+        return;
+      }
+      google.script.run
+        .withSuccessHandler(function (res) {
+          if (btnEl) btnEl.style.opacity = '1';
+          if (res && res.success) {
+            window.KOPTRI_CACHE = {};
+            STATE.user = res.user;
+            STATE.config = res.config;
+            STATE.riwayat = res.riwayat || [];
+            STATE.pendingKetua = res.pendingKetua || [];
+            if (typeof renderApp === 'function') renderApp();
+          }
+          window.koptriShowToast('Berhasil diperbarui');
+        })
+        .withFailureHandler(function () {
+          if (btnEl) btnEl.style.opacity = '1';
+          window.koptriShowToast('Gagal memuat data server');
+        })
+        .portalApi_login(uid);
+    };
+    document.body.appendChild(sc);
+  };
+
+  // 4. Pasang Tombol Refresh (↻) di Header Kanan Atas
+  function pastikanTombolRefreshAda() {
+    var logoutBtn = document.querySelector('.btn-logout');
+    if (logoutBtn && !document.getElementById('btnRefreshMobile')) {
+      var b = document.createElement('button');
+      b.id = 'btnRefreshMobile';
+      b.type = 'button';
+      b.style.cssText = 'background:rgba(255,255,255,0.18);border:1px solid rgba(255,255,255,0.35);color:#fff;padding:6px 10px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;';
+      b.innerHTML = '&#8635;';
+      b.onclick = function () { window.koptriMobileRefresh(this); };
+      logoutBtn.parentElement.insertBefore(b, logoutBtn);
+    }
+  }
+
+  // 5. Gestur Pull-to-Refresh (Usap Layar dari Paling Atas ke Bawah)
+  if (!window.__KP06_PTR_BOUND__) {
+    window.__KP06_PTR_BOUND__ = true;
+    var startY = 0;
+    document.addEventListener('touchstart', function (e) {
+      if (window.scrollY <= 2 && e.touches.length === 1) startY = e.touches[0].clientY;
+    }, { passive: true });
+
+    document.addEventListener('touchend', function (e) {
+      if (startY > 0 && window.scrollY <= 2 && e.changedTouches.length === 1) {
+        if (e.changedTouches[0].clientY - startY > 110) {
+          window.koptriMobileRefresh(document.getElementById('btnRefreshMobile'));
+        }
+      }
+      startY = 0;
+    }, { passive: true });
+  }
+
+  pastikanTombolRefreshAda();
+  setInterval(pastikanTombolRefreshAda, 500);
+})();
+// === [END PATCH-ID: KOPTRI-P06] ===
