@@ -51,7 +51,7 @@ window.KOPTRI_RUN = function (force) {
 
   var jenis = selJ.value || 'Reguler';
   var list = (jenis === 'Instan') ? cfg.NOM_INSTAN : (jenis === 'Top Up' ? cfg.NOM_REG.filter(function (v) { return v > sisaReg; }) : cfg.NOM_REG);
-  if (!list.length) list =;
+  if (!list.length) list = new Array(0);
   if (selN.options.length !== list.length || Number(selN.options[0].value) !== list[0]) {
     var pv = Number(selN.value) || 0; selN.innerHTML = '';
     for (var k = 0; k < list.length; k++) { var o = document.createElement('option'); o.value = String(list[k]); o.textContent = list[k] > 0 ? ('Rp ' + list[k].toLocaleString('id-ID')) : 'Plafon Maksimal Tercapai'; selN.appendChild(o); }
