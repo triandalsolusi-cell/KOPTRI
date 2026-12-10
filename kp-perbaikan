@@ -183,6 +183,57 @@
   syncTenorBoxInstan();
   setInterval(syncTenorBoxInstan, 150);
 })();
+// ============================================================================
+// PATCH FINAL DI kp-perbaikan.js: BACA OPSI TERPILIH LANGSUNG TANPA PERLU TAP
+// Cara Pasang: Copy & Paste langsung di bagian PALING AKHIR kp-perbaikan.js
+// ============================================================================
+(function () {
+  function bacaNominalTerpilihAktual(selN) {
+    if (!selN) return 0;
+    if (selN.selectedIndex >= 0 && selN.options[selN.selectedIndex]) {
+      return Number(selN.options[selN.selectedIndex].value) || 0;
+    }
+    return Number(selN.value) || (selN.options.length > 0 ? Number(selN.options[0].value) : 0);
+  }
+
+  function updateTenorTanpaTap() {
+    var cfg = window.KOPTRI_CFG;
+    var selJ = document.getElementById('jenisPinjaman');
+    var selN = document.getElementById('nominalPinjaman');
+    var selT = document.getElementById('tenorPinjaman');
+    var disp = document.getElementById('koptri-tenor-display');
+    if (!cfg || !selJ || !selN || !disp) return;
+
+    var jenis = (selJ.selectedIndex >= 0 && selJ.options[selJ.selectedIndex])
+      ? selJ.options[selJ.selectedIndex].value
+      : (selJ.value || 'Reguler');
+
+    var nom = bacaNominalTerpilihAktual(selN);
+    var tenor = cfg.hitungTenor(jenis, nom);
+    var teks = tenor + ' Bulan';
+
+    if (disp.value !== teks) {
+      disp.value = teks;
+    }
+    if (selT && (selT.options.length !== 1 || Number(selT.value) !== tenor)) {
+      selT.innerHTML = '<option value="' + tenor + '">' + teks + '</option>';
+      selT.value = String(tenor);
+    }
+  }
+
+  ['change', 'input', 'blur'].forEach(function (evtName) {
+    document.addEventListener(evtName, function (e) {
+      if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
+        updateTenorTanpaTap();
+        setTimeout(updateTenorTanpaTap, 20);
+        setTimeout(updateTenorTanpaTap, 80);
+      }
+    }, true);
+  });
+
+  setInterval(updateTenorTanpaTap, 120);
+})();
+
 
   setInterval(function () { window.KOPTRI_OVERRIDE(false); }, 250);
 })();
