@@ -283,95 +283,62 @@ window.koptriMobileRefresh = function (btnEl) {
   window.koptriReloadPerbaikan();
 })();
 // === [END PATCH-ID: KP2-REFRESH-LOADER] ===
-// === [START PATCH-ID: KOPTRI-P04] CUSTOM PICKER ANTI-TAHAN FOKUS ANDROID ===
+// === [START PATCH-ID: KOPTRI-P03] TENOR DIV REAL-TIME & AUTO-BLUR PICKER ANDROID ===
 (function () {
-  var st = document.createElement('style');
-  st.textContent = [
-    '.koptri-custom-trigger { width:100%; padding:11px 14px; border:1px solid #cbd5e1; border-radius:10px; background:#fff; font-size:14px; font-weight:600; color:#0f172a; display:flex; justify-content:space-between; align-items:center; cursor:pointer; }',
-    '.koptri-custom-trigger::after { content:"\\25BC"; font-size:10px; color:#64748b; }',
-    '#koptri-sheet-backdrop { position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:10002; display:none; align-items:flex-end; justify-content:center; }',
-    '#koptri-sheet-backdrop.open { display:flex; }',
-    '#koptri-sheet-panel { width:100%; max-width:480px; background:#fff; border-radius:20px 20px 0 0; padding:18px 16px 24px; max-height:70vh; overflow-y:auto; box-shadow:0 -8px 25px rgba(0,0,0,0.2); }',
-    '#koptri-sheet-title { font-size:14px; font-weight:700; color:#0f172a; margin-bottom:12px; padding-bottom:8px; border-bottom:1px solid #e2e8f0; }',
-    '.koptri-sheet-opt { width:100%; text-align:left; padding:12px 14px; margin-bottom:6px; border-radius:10px; border:1px solid #e2e8f0; background:#f8fafc; font-size:14px; font-weight:600; color:#1e293b; cursor:pointer; display:flex; justify-content:space-between; align-items:center; }',
-    '.koptri-sheet-opt.selected { background:#ecfdf5; border-color:#10b981; color:#065f46; }',
-    '.koptri-sheet-opt.disabled { opacity:0.45; background:#f1f5f9; cursor:not-allowed; }'
-  ].join('\n');
-  document.head.appendChild(st);
+  var lastNom = -1;
+  var lastJenis = '';
 
-  function pastikanModalSheet() {
-    var bd = document.getElementById('koptri-sheet-backdrop');
-    if (!bd) {
-      bd = document.createElement('div');
-      bd.id = 'koptri-sheet-backdrop';
-      bd.innerHTML = '<div id="koptri-sheet-panel"><div id="koptri-sheet-title">Pilih Opsi</div><div id="koptri-sheet-list"></div></div>';
-      bd.addEventListener('click', function (e) {
-        if (e.target === bd) bd.classList.remove('open');
-      });
-      document.body.appendChild(bd);
+  function paksaRepaintTenorAndroid() {
+    var cfg = window.KOPTRI_CFG;
+    var selJ = document.getElementById('jenisPinjaman');
+    var selN = document.getElementById('nominalPinjaman');
+    var selT = document.getElementById('tenorPinjaman');
+    if (!cfg || !selJ || !selN || !selT) return;
+
+    // Sembunyikan <input> lama jika ada, ganti dengan <div> agar Android WebView langsung repaint tanpa tap
+    var oldInp = document.getElementById('koptri-tenor-display');
+    if (oldInp) oldInp.style.display = 'none';
+
+    var divDisp = document.getElementById('koptri-tenor-div');
+    if (!divDisp) {
+      divDisp = document.createElement('div');
+      divDisp.id = 'koptri-tenor-div';
+      divDisp.style.cssText = 'width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;background:#e2e8f0;color:#334155;font-weight:700;user-select:none;';
+      selT.style.display = 'none';
+      selT.parentElement.insertBefore(divDisp, selT);
     }
-    return bd;
+
+    var jenis = selJ.value || 'Reguler';
+    var nom = Number(selN.value) || (selN.options.length > 0 ? Number(selN.options[0].value) : 0);
+    var tenor = cfg.hitungTenor(jenis, nom);
+    var teks = tenor + ' Bulan';
+
+    if (divDisp.textContent !== teks) {
+      divDisp.textContent = teks;
+    }
+    if (selT.options.length !== 1 || Number(selT.value) !== tenor) {
+      selT.innerHTML = '<option value="' + tenor + '">' + teks + '</option>';
+      selT.value = String(tenor);
+    }
+
+    if (jenis !== lastJenis || nom !== lastNom) {
+      lastJenis = jenis;
+      lastNom = nom;
+      // Paksa tutup fokus picker Android agar event change & render layar langsung jalan tanpa tap kedua
+      if (document.activeElement === selN || document.activeElement === selJ) {
+        document.activeElement.blur();
+      }
+      if (window.KOPTRI_OVERRIDE) window.KOPTRI_OVERRIDE(true);
+    }
   }
 
-  function bukaPickerUntukSelect(selEl, judul) {
-    var bd = pastikanModalSheet();
-    var titleEl = document.getElementById('koptri-sheet-title');
-    var listEl = document.getElementById('koptri-sheet-list');
-    titleEl.textContent = judul;
-    listEl.innerHTML = '';
-
-    for (var i = 0; i < selEl.options.length; i++) {
-      (function (opt) {
-        var btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'koptri-sheet-opt' + (opt.selected ? ' selected' : '') + (opt.disabled ? ' disabled' : '');
-        btn.innerHTML = '<span>' + opt.textContent + '</span>' + (opt.selected ? '<span>&#10003;</span>' : '');
-        if (!opt.disabled) {
-          btn.onclick = function () {
-            selEl.value = opt.value;
-            bd.classList.remove('open');
-            selEl.dispatchEvent(new Event('change', { bubbles: true }));
-            if (window.KOPTRI_SYNC_CUSTOM_TRIGGERS) window.KOPTRI_SYNC_CUSTOM_TRIGGERS();
-          };
-        }
-        listEl.appendChild(btn);
-      })(selEl.options[i]);
+  document.addEventListener('change', function (e) {
+    if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
+      e.target.blur();
+      paksaRepaintTenorAndroid();
     }
-    bd.classList.add('open');
-  }
+  }, true);
 
-  window.KOPTRI_SYNC_CUSTOM_TRIGGERS = function () {
-    var pairs = new Array(
-      { id: 'jenisPinjaman', trigId: 'trig-jenisPinjaman', title: 'Pilih Jenis Pinjaman' },
-      { id: 'nominalPinjaman', trigId: 'trig-nominalPinjaman', title: 'Pilih Nominal Pinjaman' }
-    );
-
-    for (var i = 0; i < pairs.length; i++) {
-      var p = pairs[i];
-      var sel = document.getElementById(p.id);
-      if (!sel) continue;
-
-      var trig = document.getElementById(p.trigId);
-      if (!trig) {
-        trig = document.createElement('div');
-        trig.id = p.trigId;
-        trig.className = 'koptri-custom-trigger';
-        sel.style.display = 'none';
-        sel.parentElement.insertBefore(trig, sel);
-        (function (sRef, tTitle) {
-          trig.onclick = function () { bukaPickerUntukSelect(sRef, tTitle); };
-        })(sel, p.title);
-      }
-
-      var teksAktif = (sel.selectedIndex >= 0 && sel.options[sel.selectedIndex])
-        ? sel.options[sel.selectedIndex].textContent
-        : (sel.options.length > 0 ? sel.options[0].textContent : '-');
-      if (trig.textContent !== teksAktif) {
-        trig.textContent = teksAktif;
-      }
-    }
-  };
-
-  setInterval(window.KOPTRI_SYNC_CUSTOM_TRIGGERS, 120);
+  setInterval(paksaRepaintTenorAndroid, 80);
 })();
-// === [END PATCH-ID: KOPTRI-P04] ===
+// === [END PATCH-ID: KOPTRI-P03] ===
