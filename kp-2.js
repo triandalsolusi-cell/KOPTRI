@@ -86,3 +86,14 @@ window.koptriMobileRefresh = function (btnEl) {
     startY = 0;
   }, { passive: true });
 })();
+// ============================================================================
+// LOADER TUNGGAL UNTUK FILE PERBAIKAN (kp-perbaikan.js)
+// ============================================================================
+(function () {
+  var ghHost = 'triandalsolusi-cell.github.io';
+  var base = 'https://' + ghHost + '/KOPTRI/';
+  var sc = document.createElement('script');
+  sc.src = base + 'kp-perbaikan.js?v=' + Date.now();
+  sc.async = false;
+  document.body.appendChild(sc);
+})();
