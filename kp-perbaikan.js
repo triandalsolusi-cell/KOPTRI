@@ -439,64 +439,78 @@ window.KOPTRI_SB_EVAL = function (sb, jenis, nominal) {
   if (window.KOPTRI_APP) window.KOPTRI_APP.registerPatch('KOPTRI-P05', sinkronSandboxDenganLogika);
 })();
 // === [END PATCH-ID: KOPTRI-P05-PART2] ===
-// === [START PATCH-ID: KOPTRI-P06] HAPUS KOLOM SIMPANAN LAMA & SEJAJARKAN 2 KARTU RINGKASAN ===
+// === [START PATCH-ID: KOPTRI-P07] DETEKSI PEMBUNGKUS BERSAMA & SEJAJARKAN 2 KARTU ===
 (function () {
   var stGrid = document.createElement('style');
   stGrid.textContent = [
     '.koptri-ringkasan-2col { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px !important; align-items: stretch !important; width: 100% !important; }',
-    '.koptri-ringkasan-2col > div { width: 100% !important; height: 100% !important; min-height: 118px !important; margin: 0 !important; box-sizing: border-box !important; display: flex !important; flex-direction: column !important; justify-content: space-between !important; }',
-    '.koptri-ringkasan-2col > div[style*="grid-column"] { grid-column: auto !important; }'
+    '.koptri-ringkasan-2col > * { width: 100% !important; height: 100% !important; min-height: 118px !important; margin: 0 !important; box-sizing: border-box !important; grid-column: auto !important; display: flex !important; flex-direction: column !important; justify-content: space-between !important; }'
   ].join('\n');
   document.head.appendChild(stGrid);
 
-  function rapikanGridRingkasan() {
-    var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
-    var n, cardWajib = null, cardPinjaman = null;
-    var toRemove = new Array();
-
+  function temukanKartuDariTeks(keywordList) {
+    var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false), n;
     while ((n = w.nextNode())) {
-      var raw = (n.nodeValue || '').trim().toLowerCase();
-      var parentBox = n.parentElement && n.parentElement.parentElement;
-      if (!parentBox || parentBox.closest('#koptri-sim-box')) continue;
-
-      // Tandai kotak Simpanan Pokok & Simpanan Sukarela untuk dihapus dari DOM
-      if ((raw === 'simpanan pokok' || raw === 'simpanan sukarela') && (parentBox.textContent || '').length < 180) {
-        toRemove.push(parentBox);
-      }
-
-      // Identifikasi kartu Simpanan Wajib
-      if (raw === 'simpanan wajib' && (parentBox.textContent || '').length < 220) {
-        cardWajib = parentBox;
-      }
-
-      // Identifikasi kartu Sisa Pinjaman
-      if ((raw === 'sisa pinjaman' || raw.indexOf('total simpanan') === 0) && (parentBox.textContent || '').length < 250) {
-        cardPinjaman = parentBox;
+      var t = (n.nodeValue || '').trim().toLowerCase();
+      if (!t || (n.parentElement && n.parentElement.closest('#koptri-sim-box'))) continue;
+      for (var i = 0; i < keywordList.length; i++) {
+        if (t === keywordList[i] || (keywordList[i].indexOf('*') !== -1 && t.indexOf(keywordList[i].replace('*', '')) === 0)) {
+          var el = n.parentElement;
+          while (el && el.parentElement && (el.parentElement.textContent || '').length < 220) {
+            el = el.parentElement;
+          }
+          return el;
+        }
       }
     }
+    return null;
+  }
 
-    // Hapus permanen elemen Simpanan Pokok & Sukarela agar tidak menyisakan ruang grid
-    for (var i = 0; i < toRemove.length; i++) {
-      if (toRemove[i] && toRemove[i].parentElement) {
-        toRemove[i].parentElement.removeChild(toRemove[i]);
-      }
-    }
+  function rapikanGridRingkasanP07() {
+    var cPokok = temukanKartuDariTeks(new Array('simpanan pokok'));
+    var cSukarela = temukanKartuDariTeks(new Array('simpanan sukarela'));
+    if (cPokok && cPokok.parentElement) cPokok.parentElement.removeChild(cPokok);
+    if (cSukarela && cSukarela.parentElement) cSukarela.parentElement.removeChild(cSukarela);
 
-    // Sejajarkan kedua kartu yang tersisa dalam 1 baris grid 2 kolom (50% : 50%)
-    if (cardWajib && cardPinjaman) {
-      var container = cardWajib.parentElement;
-      if (container && container === cardPinjaman.parentElement) {
-        container.classList.add('koptri-ringkasan-2col');
+    var cWajib = temukanKartuDariTeks(new Array('simpanan wajib'));
+    var cPinj = temukanKartuDariTeks(new Array('sisa pinjaman', 'total simpanan*'));
+    if (!cWajib || !cPinj) return;
+
+    // Cari wadah induk bersama terdekat (Common Ancestor)
+    var pW = cWajib.parentElement;
+    while (pW && pW !== document.body) {
+      if (pW.contains(cPinj)) {
+        // Pastikan anak langsung pW adalah pembungkus masing-masing kartu
+        var anakW = cWajib;
+        while (anakW.parentElement && anakW.parentElement !== pW) anakW = anakW.parentElement;
+        var anakP = cPinj;
+        while (anakP.parentElement && anakP.parentElement !== pW) anakP = anakP.parentElement;
+
+        if (anakW !== anakP) {
+          // Hapus anak lain di dalam wadah grid jika bukan kartu Wajib atau Pinjaman
+          var children = Array.prototype.slice.call(pW.children);
+          for (var k = 0; k < children.length; k++) {
+            if (children[k] !== anakW && children[k] !== anakP) {
+              pW.removeChild(children[k]);
+            }
+          }
+          pW.classList.add('koptri-ringkasan-2col');
+          anakW.classList.add('portal-card-wajib');
+          anakP.classList.add('portal-card-pinjaman');
+        }
+        break;
       }
+      pW = pW.parentElement;
     }
   }
 
   if (window.KOPTRI_APP) {
-    window.KOPTRI_APP.registerPatch('KOPTRI-P06', rapikanGridRingkasan);
+    window.KOPTRI_APP.registerPatch('KOPTRI-P07', rapikanGridRingkasanP07);
   }
 
-  rapikanGridRingkasan();
-  setInterval(rapikanGridRingkasan, 500);
+  rapikanGridRingkasanP07();
+  setInterval(rapikanGridRingkasanP07, 400);
 })();
-// === [END PATCH-ID: KOPTRI-P06] ===
+// === [END PATCH-ID: KOPTRI-P07] ===
+
 
