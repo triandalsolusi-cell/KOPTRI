@@ -1,4 +1,4 @@
-// === [START PATCH-ID: KOPTRI-P01] AUTO-WAKE TENOR & REPAINT ===
+// === [START PATCH-ID: KOPTRI-P01] AUTO-REPAINT TENOR ANDROID ===
 if (window.KOPTRI_APP) {
   window.KOPTRI_APP.registerPatch('KOPTRI-P01', function (ctx) {
     if (ctx.divDisp) {
@@ -9,67 +9,3 @@ if (window.KOPTRI_APP) {
   });
 }
 // === [END PATCH-ID: KOPTRI-P01] ===
-// === [START PATCH-ID: KOPTRI-P01] VALIDASI ISI OPSI NOMINAL SESUAI LOGIKA ===
-if (window.KOPTRI_APP) {
-  window.KOPTRI_APP.registerPatch('KOPTRI-P01', function (ctx) {
-    var cfg = window.KOPTRI_CFG;
-    var sb = window.KOPTRI_SANDBOX;
-    var selJ = ctx.selJ;
-    var selN = ctx.selN;
-    var selT = ctx.selT;
-    var divDisp = ctx.divDisp;
-    if (!cfg || !sb || !selJ || !selN) return;
-
-    var valTot = document.getElementById('valTotalSimpanan');
-    var sisaReg = sb.aktif ? (sb.punyaReguler ? sb.sisaPokok : 0) : (valTot ? (Number((valTot.textContent || '').replace(/[^\d]/g, '')) || 0) : 0);
-    var adaIns = sb.aktif ? sb.punyaInstan : false;
-    var tagIns = adaIns ? (sb.nominalInstan + Math.round(sb.nominalInstan * 0.02)) : 0;
-    var wajibLunasTopUp = sisaReg + tagIns;
-
-    var jenis = selJ.value || 'Reguler';
-    var targetList = (jenis === 'Instan')
-      ? cfg.NOM_INSTAN
-      : (jenis === 'Top Up'
-          ? cfg.NOM_REG.filter(function (v) { return (v - Math.round(v * 0.01) - wajibLunasTopUp) > 0; })
-          : cfg.NOM_REG);
-
-    if (!targetList || targetList.length === 0) targetList = new Array(0);
-
-    // Cek isi opsi aktual (bukan dataset) agar tidak terkecoh oleh overwrite bawaan GAS
-    var optPertama = selN.options.length > 0 ? Number(selN.options[0].value) : -1;
-    var optTerakhir = selN.options.length > 0 ? Number(selN.options[selN.options.length - 1].value) : -1;
-    var targetPertama = targetList.length > 0 ? targetList[0] : 0;
-    var targetTerakhir = targetList.length > 0 ? targetList[targetList.length - 1] : 0;
-
-    if (selN.options.length !== Math.max(1, targetList.length) || optPertama !== targetPertama || optTerakhir !== targetTerakhir) {
-      var prevVal = Number(selN.value) || 0;
-      selN.innerHTML = '';
-      if (targetList.length === 0) {
-        var optZero = document.createElement('option');
-        optZero.value = '0';
-        optZero.textContent = 'Plafon Maksimal Rp 5.000.000 Tercapai';
-        selN.appendChild(optZero);
-      } else {
-        for (var k = 0; k < targetList.length; k++) {
-          var o = document.createElement('option');
-          o.value = String(targetList[k]);
-          o.textContent = 'Rp ' + targetList[k].toLocaleString('id-ID');
-          selN.appendChild(o);
-        }
-        selN.value = (targetList.indexOf(prevVal) !== -1) ? String(prevVal) : String(targetList[0]);
-      }
-
-      // Sinkronkan ulang Tenor setelah daftar nominal diperbaiki
-      var nomBaru = Number(selN.value) || 0;
-      var tenorBaru = cfg.hitungTenor(jenis, nomBaru);
-      var teksTenor = tenorBaru + ' Bulan';
-      if (divDisp && divDisp.textContent !== teksTenor) divDisp.textContent = teksTenor;
-      if (selT) {
-        selT.innerHTML = '<option value="' + tenorBaru + '">' + teksTenor + '</option>';
-        selT.value = String(tenorBaru);
-      }
-    }
-  });
-}
-// === [END PATCH-ID: KOPTRI-P01] ===
-
