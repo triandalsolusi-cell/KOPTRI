@@ -1,7 +1,7 @@
-// === [CORE: KP-2] CSS, REFRESH, TOAST, PTR & LOADER PERBAIKAN ===
+// === [CORE: KP-2 V4] CSS GLOBAL, TOAST, REFRESH & LOADER ===
 (function () {
-  if (window.__KP2_CORE_LOADED__) return;
-  window.__KP2_CORE_LOADED__ = true;
+  if (window.__KP2_V4_LOADED__) return;
+  window.__KP2_V4_LOADED__ = true;
 
   var st = document.createElement('style');
   st.textContent = [
