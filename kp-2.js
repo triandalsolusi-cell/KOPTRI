@@ -2,10 +2,14 @@
   var s = document.createElement('style');
   s.textContent = '.koptri-note-box{margin-top:8px;padding:10px 12px;border-radius:10px;background:#f0fdf4;border:1px solid #86efac;color:#14532d;font-size:12px;line-height:1.5}' +
     '.koptri-note-box ul{margin:4px 0 0 16px;padding:0}' +
-    '.koptri-sim-box{margin-top:10px;padding:12px;border-radius:12px;background:#f8fafc;border:1px solid #cbd5e1;font-size:12px;color:#1e293b}' +
+    '.koptri-sim-box{margin-top:10px;padding:14px;border-radius:12px;background:#f8fafc;border:1px solid #cbd5e1;font-size:12px;color:#1e293b}' +
     'div#koptri-sim-box .koptri-sim-row,div#koptri-sim-box .koptri-sim-row.portal-card-wajib,div#koptri-sim-box .koptri-sim-row span{background:transparent!important;border:none!important;padding:0!important;min-height:0!important;color:#334155!important;font-weight:400!important}' +
-    'div#koptri-sim-box .koptri-sim-row{display:flex!important;justify-content:space-between!important;padding:3px 0!important;border-bottom:1px dashed #e2e8f0!important}' +
-    'div#koptri-sim-box .koptri-sim-row:last-child,div#koptri-sim-box .koptri-sim-row:last-child span{border-bottom:none!important;font-weight:700!important;color:#0f172a!important}' +
+    'div#koptri-sim-box .koptri-sim-row{display:flex!important;justify-content:space-between!important;align-items:flex-start!important;gap:12px!important;padding:5px 0!important;border-bottom:1px dashed #e2e8f0!important}' +
+    'div#koptri-sim-box .koptri-sim-row span:first-child{flex:1!important;line-height:1.35!important}' +
+    'div#koptri-sim-box .koptri-sim-row span:last-child{white-space:nowrap!important;text-align:right!important;font-variant-numeric:tabular-nums!important}' +
+    'div#koptri-sim-box .koptri-sim-row.sim-highlight span{font-weight:700!important;color:#0f766e!important}' +
+    'div#koptri-sim-box .sim-divider{height:1px;background:#cbd5e1;margin:6px 0}' +
+    'div#koptri-sim-box .koptri-sim-row:last-child,div#koptri-sim-box .koptri-sim-row:last-child span{border-bottom:none!important;font-weight:700!important;color:#0f172a!important;font-size:13px!important}' +
     '.koptri-readonly{background:#e2e8f0!important;color:#334155!important;font-weight:700!important;pointer-events:none}' +
     '.btn-refresh-mobile{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);color:#fff;padding:6px 10px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer}' +
     '#koptri-sim-fab{position:fixed;right:14px;bottom:72px;z-index:9999;background:#0f172a;color:#f8fafc;border:1px solid #334155;border-radius:999px;padding:8px 14px;font-size:11px;font-weight:700;cursor:pointer}' +
