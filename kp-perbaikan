@@ -129,111 +129,57 @@
       }
     }
   };
-// ============================================================================
-// PATCH TAMBAHAN DI kp-perbaikan.js: TENOR READ-ONLY INSTAN TANPA TAP
-// Cara Pasang: Copy & Paste langsung di bagian PALING AKHIR kp-perbaikan.js
-// ============================================================================
+// === [START PATCH-ID: KOPTRI-P02] TENOR REAL-TIME TANPA TUNGGU PICKER MOBILE ===
 (function () {
-  function syncTenorBoxInstan() {
+  var lastNomVal = '';
+  var lastJenisVal = '';
+
+  function paksaSinkronTenorMobile() {
     var cfg = window.KOPTRI_CFG;
     var selJ = document.getElementById('jenisPinjaman');
     var selN = document.getElementById('nominalPinjaman');
     var selT = document.getElementById('tenorPinjaman');
     if (!cfg || !selJ || !selN || !selT) return;
 
-    // Sembunyikan <select> Tenor bawaan dan ganti dengan kotak tampilan read-only yang responsif seketika
+    // Pastikan kotak display read-only terpasang menggantikan select Tenor bawaan
     var disp = document.getElementById('koptri-tenor-display');
     if (!disp) {
       disp = document.createElement('input');
       disp.type = 'text';
       disp.id = 'koptri-tenor-display';
       disp.readOnly = true;
-      disp.className = selT.className + ' koptri-readonly';
       disp.style.cssText = 'width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;background:#e2e8f0;color:#334155;font-weight:700;cursor:not-allowed;';
       selT.style.display = 'none';
       selT.parentElement.insertBefore(disp, selT);
     }
 
-    var jenis = selJ.value || 'Reguler';
-    var nom = Number(selN.value) || (selN.options.length > 0 ? Number(selN.options[0].value) : 0);
-    var tenor = cfg.hitungTenor(jenis, nom);
-    var teks = tenor + ' Bulan';
+    // Baca langsung nilai .value saat ini (Android WebView memperbarui .value segera saat item di-tap di roda picker)
+    var jenisNow = String(selJ.value || 'Reguler').trim();
+    var nomNow = Number(selN.value) || 0;
+    if (nomNow <= 0 && selN.options.length > 0) {
+      nomNow = Number(selN.options[0].value) || 0;
+    }
 
-    if (disp.value !== teks) {
-      disp.value = teks;
+    var tenor = cfg.hitungTenor(jenisNow, nomNow);
+    var teksTenor = tenor + ' Bulan';
+
+    if (disp.value !== teksTenor) {
+      disp.value = teksTenor;
     }
     if (selT.options.length !== 1 || Number(selT.value) !== tenor) {
-      selT.innerHTML = '<option value="' + tenor + '">' + teks + '</option>';
+      selT.innerHTML = '<option value="' + tenor + '">' + teksTenor + '</option>';
       selT.value = String(tenor);
     }
-  }
 
-  // Pantau setiap perubahan pada Jenis maupun Nominal secara langsung
-  document.addEventListener('change', function (e) {
-    if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
-      syncTenorBoxInstan();
-      setTimeout(syncTenorBoxInstan, 30);
-    }
-  });
-
-  // Pantau perubahan opsi dropdown secara otomatis (misal saat Top Up memfilter nominal)
-  var obsTenor = new MutationObserver(syncTenorBoxInstan);
-  obsTenor.observe(document.body, { childList: true, subtree: true });
-
-  syncTenorBoxInstan();
-  setInterval(syncTenorBoxInstan, 150);
-})();
-// ============================================================================
-// PATCH FINAL DI kp-perbaikan.js: BACA OPSI TERPILIH LANGSUNG TANPA PERLU TAP
-// Cara Pasang: Copy & Paste langsung di bagian PALING AKHIR kp-perbaikan.js
-// ============================================================================
-(function () {
-  function bacaNominalTerpilihAktual(selN) {
-    if (!selN) return 0;
-    if (selN.selectedIndex >= 0 && selN.options[selN.selectedIndex]) {
-      return Number(selN.options[selN.selectedIndex].value) || 0;
-    }
-    return Number(selN.value) || (selN.options.length > 0 ? Number(selN.options[0].value) : 0);
-  }
-
-  function updateTenorTanpaTap() {
-    var cfg = window.KOPTRI_CFG;
-    var selJ = document.getElementById('jenisPinjaman');
-    var selN = document.getElementById('nominalPinjaman');
-    var selT = document.getElementById('tenorPinjaman');
-    var disp = document.getElementById('koptri-tenor-display');
-    if (!cfg || !selJ || !selN || !disp) return;
-
-    var jenis = (selJ.selectedIndex >= 0 && selJ.options[selJ.selectedIndex])
-      ? selJ.options[selJ.selectedIndex].value
-      : (selJ.value || 'Reguler');
-
-    var nom = bacaNominalTerpilihAktual(selN);
-    var tenor = cfg.hitungTenor(jenis, nom);
-    var teks = tenor + ' Bulan';
-
-    if (disp.value !== teks) {
-      disp.value = teks;
-    }
-    if (selT && (selT.options.length !== 1 || Number(selT.value) !== tenor)) {
-      selT.innerHTML = '<option value="' + tenor + '">' + teks + '</option>';
-      selT.value = String(tenor);
+    // Jika nilai jenis atau nominal berubah di picker, langsung picu update kotak simulasi juga
+    if (jenisNow !== lastJenisVal || String(nomNow) !== lastNomVal) {
+      lastJenisVal = jenisNow;
+      lastNomVal = String(nomNow);
+      if (window.KOPTRI_OVERRIDE) window.KOPTRI_OVERRIDE(true);
     }
   }
 
-  ['change', 'input', 'blur'].forEach(function (evtName) {
-    document.addEventListener(evtName, function (e) {
-      if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
-        updateTenorTanpaTap();
-        setTimeout(updateTenorTanpaTap, 20);
-        setTimeout(updateTenorTanpaTap, 80);
-      }
-    }, true);
-  });
-
-  setInterval(updateTenorTanpaTap, 120);
+  // Polling cepat 80ms khusus membaca nilai .value picker mobile tanpa menunggu event blur/tap luar
+  setInterval(paksaSinkronTenorMobile, 80);
 })();
-
-
-  setInterval(function () { window.KOPTRI_OVERRIDE(false); }, 250);
-})();
+// === [END PATCH-ID: KOPTRI-P02] ===
