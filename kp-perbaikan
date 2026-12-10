@@ -9,3 +9,106 @@ if (window.KOPTRI_APP) {
   });
 }
 // === [END PATCH-ID: KOPTRI-P01] ===
+// === [START PATCH-ID: KOPTRI-P02] PAKSA DAFTAR NOMINAL SESUAI LOGIKA PRODUK ===
+(function () {
+  // Pastikan array nominal selalu utuh (tidak bergantung pada kp-1.js)
+  var LIST_INSTAN = new Array(500000, 600000, 700000, 800000, 900000);
+  var LIST_REGULER = new Array(1000000, 1500000, 2000000, 2500000, 3000000, 3500000, 4000000, 4500000, 5000000);
+
+  if (window.KOPTRI_CFG) {
+    window.KOPTRI_CFG.NOM_INSTAN = LIST_INSTAN;
+    window.KOPTRI_CFG.NOM_REG = LIST_REGULER;
+  }
+
+  function validasiDropdownNominal() {
+    var sb = window.KOPTRI_SANDBOX || {};
+    var selJ = document.getElementById('jenisPinjaman');
+    var selN = document.getElementById('nominalPinjaman');
+    var selT = document.getElementById('tenorPinjaman');
+    var divDisp = document.getElementById('koptri-tenor-div');
+    if (!selJ || !selN) return;
+
+    var valTot = document.getElementById('valTotalSimpanan');
+    var sisaReg = sb.aktif
+      ? (sb.punyaReguler ? (Number(sb.sisaPokok) || 0) : 0)
+      : (valTot ? (Number((valTot.textContent || '').replace(/[^\d]/g, '')) || 0) : 0);
+    var adaIns = sb.aktif ? Boolean(sb.punyaInstan) : false;
+    var nomIns = Number(sb.nominalInstan) || 500000;
+    var tagIns = adaIns ? (nomIns + Math.round(nomIns * 0.02)) : 0;
+    var wajibLunasTopUp = sisaReg + tagIns;
+
+    var jenis = String(selJ.value || 'Reguler').trim();
+    var target = new Array();
+
+    if (jenis === 'Instan') {
+      target = LIST_INSTAN.slice();
+    } else if (jenis === 'Top Up') {
+      for (var i = 0; i < LIST_REGULER.length; i++) {
+        var v = LIST_REGULER[i];
+        var danaBersih = v - Math.round(v * 0.01) - wajibLunasTopUp;
+        if (danaBersih > 0) target.push(v);
+      }
+    } else {
+      target = LIST_REGULER.slice();
+    }
+
+    // Bandingkan seluruh isi array satu per satu
+    var perluUpdate = (selN.options.length !== Math.max(1, target.length));
+    if (!perluUpdate) {
+      if (target.length === 0) {
+        if (Number(selN.options[0].value) !== 0) perluUpdate = true;
+      } else {
+        for (var j = 0; j < target.length; j++) {
+          if (Number(selN.options[j].value) !== target[j]) {
+            perluUpdate = true;
+            break;
+          }
+        }
+      }
+    }
+
+    if (perluUpdate) {
+      var prevVal = Number(selN.value) || 0;
+      selN.innerHTML = '';
+      if (target.length === 0) {
+        var oz = document.createElement('option');
+        oz.value = '0';
+        oz.textContent = 'Plafon Maksimal Rp 5.000.000 Tercapai';
+        selN.appendChild(oz);
+      } else {
+        for (var k = 0; k < target.length; k++) {
+          var opt = document.createElement('option');
+          opt.value = String(target[k]);
+          opt.textContent = 'Rp ' + target[k].toLocaleString('id-ID');
+          selN.appendChild(opt);
+        }
+        selN.value = (target.indexOf(prevVal) !== -1) ? String(prevVal) : String(target[0]);
+      }
+
+      // Update Tenor & Rincian Simulasi seketika setelah daftar nominal diperbaiki
+      var nomAktif = Number(selN.value) || 0;
+      var tenor = (jenis === 'Instan') ? 1 : (nomAktif <= 2000000 ? 2 : (nomAktif <= 3000000 ? 3 : 5));
+      var teksTenor = tenor + ' Bulan';
+      if (divDisp) divDisp.textContent = teksTenor;
+      if (selT) {
+        selT.innerHTML = '<option value="' + tenor + '">' + teksTenor + '</option>';
+        selT.value = String(tenor);
+      }
+      if (window.KOPTRI_RUN) window.KOPTRI_RUN(true);
+    }
+  }
+
+  if (window.KOPTRI_APP) {
+    window.KOPTRI_APP.registerPatch('KOPTRI-P02', validasiDropdownNominal);
+  }
+
+  document.addEventListener('change', function (e) {
+    if (e.target && e.target.id === 'jenisPinjaman') {
+      validasiDropdownNominal();
+      setTimeout(validasiDropdownNominal, 30);
+    }
+  }, true);
+
+  setInterval(validasiDropdownNominal, 300);
+})();
+// === [END PATCH-ID: KOPTRI-P02] ===
