@@ -9,3 +9,21 @@ if (window.KOPTRI_APP) {
   });
 }
 // === [END PATCH-ID: KOPTRI-P01] ===
+// === [START PATCH-ID: KOPTRI-P02] ANTI-BLINKING DROPDOWN SAAT DIKLIK ===
+(function () {
+  var origRun = window.KOPTRI_RUN;
+  if (typeof origRun === 'function' && !origRun.__antiBlinkWrapped) {
+    var wrappedRun = function (force) {
+      var selJ = document.getElementById('jenisPinjaman');
+      var selN = document.getElementById('nominalPinjaman');
+      // Jika user sedang membuka popup picker Jenis atau Nominal, tunda render ulang DOM sampai pilihan selesai
+      if (!force && (document.activeElement === selJ || document.activeElement === selN)) {
+        return;
+      }
+      return origRun.apply(this, arguments);
+    };
+    wrappedRun.__antiBlinkWrapped = true;
+    window.KOPTRI_RUN = wrappedRun;
+  }
+})();
+// === [END PATCH-ID: KOPTRI-P02] ===
