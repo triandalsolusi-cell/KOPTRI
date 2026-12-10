@@ -512,5 +512,167 @@ window.KOPTRI_SB_EVAL = function (sb, jenis, nominal) {
   setInterval(rapikanGridRingkasanP07, 400);
 })();
 // === [END PATCH-ID: KOPTRI-P07] ===
+// === [START PATCH-ID: KOPTRI-P08-PART1] CSS MODAL & KARTU KLIK ===
+(function () {
+  var stModal = document.createElement('style');
+  stModal.textContent = [
+    '.koptri-clickable-card { cursor: pointer !important; position: relative !important; transition: transform 0.15s ease !important; }',
+    '.koptri-clickable-card:active { transform: scale(0.98) !important; }',
+    '.koptri-card-hint { font-size: 10px; font-weight: 700; opacity: 0.78; margin-top: 6px; display: flex; align-items: center; justify-content: space-between; }',
+    '#koptri-detail-modal { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.58); z-index: 10010; display: none; align-items: flex-end; justify-content: center; }',
+    '#koptri-detail-modal.open { display: flex; }',
+    '#koptri-detail-panel { width: 100%; max-width: 480px; background: #fff; border-radius: 22px 22px 0 0; padding: 18px 16px 26px; max-height: 82vh; overflow-y: auto; box-shadow: 0 -10px 30px rgba(0,0,0,0.25); color: #1e293b; }',
+    '.koptri-modal-hdr { display: flex; justify-content: space-between; align-items: center; padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid #e2e8f0; }',
+    '.koptri-modal-hdr h3 { margin: 0; font-size: 15px; font-weight: 800; color: #0f172a; }',
+    '.koptri-modal-close { background: #f1f5f9; border: none; border-radius: 999px; width: 30px; height: 30px; font-size: 16px; font-weight: 700; color: #475569; cursor: pointer; }',
+    '.koptri-sched-item { display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 8px; background: #f8fafc; font-size: 12px; }',
+    '.koptri-sched-badge { padding: 3px 8px; border-radius: 999px; font-size: 10px; font-weight: 700; }',
+    '.badge-lunas { background: #dcfce7; color: #166534; }',
+    '.badge-jalan { background: #fef3c7; color: #92400e; }',
+    '.badge-nanti { background: #e2e8f0; color: #475569; }'
+  ].join('\n');
+  document.head.appendChild(stModal);
+})();
+// === [END PATCH-ID: KOPTRI-P08-PART1] ===
+// === [START PATCH-ID: KOPTRI-P08-PART2] MODAL & RINCIAN SIMPANAN WAJIB ===
+window.KOPTRI_HELPER_P08 = {
+  NAMA_BULAN: new Array('Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'),
+  formatBulan: function (tglDasar, tambahBulan) {
+    var d = tglDasar ? new Date(tglDasar) : new Date();
+    if (isNaN(d.getTime())) d = new Date();
+    d.setMonth(d.getMonth() + tambahBulan);
+    return this.NAMA_BULAN[d.getMonth()] + ' ' + d.getFullYear();
+  },
+  bukaModal: function (judul, kontenHtml) {
+    var modal = document.getElementById('koptri-detail-modal');
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'koptri-detail-modal';
+      modal.innerHTML = '<div id="koptri-detail-panel"><div class="koptri-modal-hdr"><h3 id="koptri-modal-title"></h3><button type="button" class="koptri-modal-close" id="koptri-modal-x">&times;</button></div><div id="koptri-modal-body"></div></div>';
+      modal.addEventListener('click', function (e) { if (e.target === modal) modal.classList.remove('open'); });
+      document.body.appendChild(modal);
+      document.getElementById('koptri-modal-x').onclick = function () { modal.classList.remove('open'); };
+    }
+    document.getElementById('koptri-modal-title').textContent = judul;
+    document.getElementById('koptri-modal-body').innerHTML = kontenHtml;
+    modal.classList.add('open');
+  },
+  tampilkanWajib: function () {
+    var user = (window.STATE && STATE.user) ? STATE.user : {};
+    var saldo = Number(user.saldoSimpanan || user.simpananWajib || 0);
+    var iuran = Number(user.wajibBulan || (window.STATE && STATE.config && STATE.config.simpananWajibBulanan) || 100000);
+    var estBulan = iuran > 0 ? Math.floor(saldo / iuran) : 0;
 
+    var html = new Array(
+      '<div style="background:#ecfdf5;border:1px solid #6ee7b7;border-radius:14px;padding:14px;margin-bottom:14px;">',
+      '<div style="font-size:11px;color:#065f46;font-weight:600;">Total Saldo Simpanan Wajib</div>',
+      '<div style="font-size:20px;font-weight:800;color:#064e3b;margin:4px 0;">Rp ' + saldo.toLocaleString('id-ID') + '</div>',
+      '<div style="font-size:11px;color:#047857;">Iuran Rutin: <strong>Rp ' + iuran.toLocaleString('id-ID') + ' / bulan</strong> (' + estBulan + ' kali setoran)</div>',
+      '</div>',
+      '<div style="font-size:12px;font-weight:700;color:#334155;margin-bottom:8px;">Riwayat &amp; Jadwal Setoran Terakhir</div>'
+    );
 
+    var jumlahTampil = Math.min(6, Math.max(1, estBulan));
+    for (var i = 0; i < jumlahTampil; i++) {
+      var labelBln = window.KOPTRI_HELPER_P08.formatBulan(new Date(), -i);
+      var badge = (i === 0) ? '<span class="koptri-sched-badge badge-jalan">Bulan Berjalan</span>' : '<span class="koptri-sched-badge badge-lunas">Tercatat</span>';
+      html.push(
+        '<div class="koptri-sched-item">',
+        '<div><strong>Setoran ' + labelBln + '</strong><br><span style="color:#64748b;font-size:11px;">Potongan Simpanan Wajib Bulanan</span></div>',
+        '<div style="text-align:right;"><div style="font-weight:700;color:#065f46;">+ Rp ' + iuran.toLocaleString('id-ID') + '</div>' + badge + '</div>',
+        '</div>'
+      );
+    }
+    window.KOPTRI_HELPER_P08.bukaModal('Rincian Simpanan Wajib', html.join(''));
+  }
+};
+// === [END PATCH-ID: KOPTRI-P08-PART2] ===
+// === [START PATCH-ID: KOPTRI-P08-PART3] JADWAL PINJAMAN & EVENT KLIK ===
+(function () {
+  function tampilkanJadwalPinjaman() {
+    var helper = window.KOPTRI_HELPER_P08;
+    if (!helper) return;
+    var sb = window.KOPTRI_SANDBOX || {};
+    var riwayat = (window.STATE && Array.isArray(STATE.riwayat)) ? STATE.riwayat : new Array();
+    var html = new Array();
+
+    if (sb.aktif) {
+      if (!sb.punyaReguler && !sb.punyaInstan) {
+        html.push('<div style="text-align:center;padding:24px 12px;color:#64748b;font-size:13px;">Tidak ada pinjaman aktif pada simulasi saat ini.</div>');
+      } else {
+        if (sb.punyaReguler) {
+          var tTotal = Number(sb.tenorTotal) || 3, tJalan = Number(sb.tenorJalan) || 0, cicil = Number(sb.cicilanReguler) || 0;
+          html.push('<div style="font-size:12px;font-weight:700;color:#92400e;margin-bottom:8px;">Jadwal Angsuran Pinjaman Reguler (' + tJalan + '/' + tTotal + ' Bulan)</div>');
+          for (var k = 1; k <= tTotal; k++) {
+            var sudah = k <= tJalan, next = k === (tJalan + 1);
+            var bdg = sudah ? '<span class="koptri-sched-badge badge-lunas">Terbayar</span>' : (next ? '<span class="koptri-sched-badge badge-jalan">Tagihan Berikutnya</span>' : '<span class="koptri-sched-badge badge-nanti">Terjadwal</span>');
+            html.push('<div class="koptri-sched-item"><div><strong>Angsuran ke-' + k + ' dari ' + tTotal + '</strong><br><span style="color:#64748b;font-size:11px;">Est. ' + helper.formatBulan(new Date(), k - tJalan) + '</span></div><div style="text-align:right;"><div style="font-weight:700;color:#0f172a;">Rp ' + cicil.toLocaleString('id-ID') + '</div>' + bdg + '</div></div>');
+          }
+        }
+        if (sb.punyaInstan) {
+          var nomI = Number(sb.nominalInstan) || 500000, tagI = nomI + Math.round(nomI * 0.02);
+          html.push('<div style="font-size:12px;font-weight:700;color:#92400e;margin:12px 0 8px;">Jadwal Pinjaman Instan (Tenor 1 Bulan)</div>',
+            '<div class="koptri-sched-item"><div><strong>Pelunasan Pinjaman Instan</strong><br><span style="color:#64748b;font-size:11px;">Pokok Rp ' + nomI.toLocaleString('id-ID') + ' + Bunga 2%</span></div><div style="text-align:right;"><div style="font-weight:700;color:#0f172a;">Rp ' + tagI.toLocaleString('id-ID') + '</div><span class="koptri-sched-badge badge-jalan">Tagihan Berikutnya</span></div></div>');
+        }
+      }
+      helper.bukaModal('Jadwal & Riwayat Pinjaman (Simulasi)', html.join(''));
+      return;
+    }
+
+    var aktifList = riwayat.filter(function (r) { return String(r.status || '').trim() === 'Aktif'; });
+    if (aktifList.length === 0) {
+      html.push('<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:14px;text-align:center;color:#64748b;font-size:12px;margin-bottom:14px;">Saat ini tidak ada jadwal cicilan pinjaman aktif.</div>');
+    } else {
+      for (var i = 0; i < aktifList.length; i++) {
+        var p = aktifList[i], tenor = Number(p.tenor) || 1;
+        var sisaT = (p.sisaTenor !== undefined) ? Number(p.sisaTenor) : tenor;
+        var sudahBayar = Math.max(0, tenor - sisaT);
+        var cicilBln = Number(p.cicilanBulanan || p.totalCicilan || 0);
+        html.push('<div style="font-size:12px;font-weight:700;color:#92400e;margin:6px 0 8px;">' + (p.jenis || 'Pinjaman') + ' &bull; ' + (p.id || '') + ' (' + sudahBayar + '/' + tenor + ' Bulan)</div>');
+        for (var m = 1; m <= tenor; m++) {
+          var lunas = m <= sudahBayar, nxt = m === (sudahBayar + 1);
+          var badge = lunas ? '<span class="koptri-sched-badge badge-lunas">Terbayar</span>' : (nxt ? '<span class="koptri-sched-badge badge-jalan">Tagihan Berikutnya</span>' : '<span class="koptri-sched-badge badge-nanti">Terjadwal</span>');
+          html.push('<div class="koptri-sched-item"><div><strong>Angsuran ke-' + m + ' dari ' + tenor + '</strong><br><span style="color:#64748b;font-size:11px;">' + helper.formatBulan(p.tanggal, m) + '</span></div><div style="text-align:right;"><div style="font-weight:700;color:#0f172a;">Rp ' + cicilBln.toLocaleString('id-ID') + '</div>' + badge + '</div></div>');
+        }
+      }
+    }
+
+    if (riwayat.length > 0) {
+      html.push('<div style="font-size:12px;font-weight:700;color:#334155;margin:14px 0 8px;">Riwayat Pengajuan Pinjaman</div>');
+      for (var r = 0; r < riwayat.length; r++) {
+        var item = riwayat[r], st = String(item.status || '-').trim();
+        var cls = (st === 'Lunas') ? 'badge-lunas' : ((st === 'Aktif' || st === 'Menunggu') ? 'badge-jalan' : 'badge-nanti');
+        html.push('<div class="koptri-sched-item"><div><strong>' + (item.jenis || 'Pinjaman') + '</strong><br><span style="color:#64748b;font-size:11px;">' + (item.tanggal || '-') + ' &bull; ' + (item.tenor || '-') + ' Bln</span></div><div style="text-align:right;"><div style="font-weight:700;">Rp ' + (Number(item.nominal) || 0).toLocaleString('id-ID') + '</div><span class="koptri-sched-badge ' + cls + '">' + st + '</span></div></div>');
+      }
+    }
+    helper.bukaModal('Jadwal Pembayaran & Riwayat', html.join(''));
+  }
+
+  function aktifkanKlikKartu() {
+    var cWajib = document.querySelector('.portal-card-wajib');
+    var cPinj = document.querySelector('.portal-card-pinjaman');
+
+    if (cWajib && !cWajib.dataset.clickBound) {
+      cWajib.dataset.clickBound = '1';
+      cWajib.classList.add('koptri-clickable-card');
+      var hw = document.createElement('div'); hw.className = 'koptri-card-hint';
+      hw.innerHTML = '<span>Lihat riwayat</span><span>&#8250;</span>';
+      cWajib.appendChild(hw);
+      cWajib.onclick = function () { if (window.KOPTRI_HELPER_P08) window.KOPTRI_HELPER_P08.tampilkanWajib(); };
+    }
+
+    if (cPinj && !cPinj.dataset.clickBound) {
+      cPinj.dataset.clickBound = '1';
+      cPinj.classList.add('koptri-clickable-card');
+      var hp = document.createElement('div'); hp.className = 'koptri-card-hint';
+      hp.innerHTML = '<span>Jadwal bayar</span><span>&#8250;</span>';
+      cPinj.appendChild(hp);
+      cPinj.onclick = tampilkanJadwalPinjaman;
+    }
+  }
+
+  if (window.KOPTRI_APP) window.KOPTRI_APP.registerPatch('KOPTRI-P08', aktifkanKlikKartu);
+  aktifkanKlikKartu();
+  setInterval(aktifkanKlikKartu, 500);
+})();
+// === [END PATCH-ID: KOPTRI-P08-PART3] ===
