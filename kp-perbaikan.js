@@ -659,4 +659,43 @@ window.KOPTRI_P14 = {
   setInterval(mount4Cards, 400);
 })();
 // === [END PATCH-ID: KOPTRI-P14-PART3] ===
+// === [START PATCH-ID: KOPTRI-P15] ANTI-GLITCH KARTU SIMPANAN WAJIB & RINGKASAN ===
+(function () {
+  // 1. Netralisir KOPTRI_UPDATE_RINGKASAN milik kp-4.js agar tidak lagi menyuntikkan class lama ke kartu baru
+  window.KOPTRI_UPDATE_RINGKASAN = function () {
+    var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false), n;
+    while ((n = w.nextNode())) {
+      var raw = (n.nodeValue || '').trim(), low = raw.toLowerCase();
+      if (/^koperasi\b/i.test(raw) && raw.length < 60 && !/simpan|pinjam|syarat|anda/i.test(raw) && raw !== 'Koperasi Tridaya Andal Solusi') {
+        n.nodeValue = 'Koperasi Tridaya Andal Solusi';
+      }
+      if ((low.indexOf('syarat:') === 0 || low.indexOf('pilih jenis pinjaman untuk melihat syarat') === 0) && n.parentElement && n.parentElement.id !== 'koptri-dynamic-note') {
+        n.parentElement.classList.add('koptri-hide-legacy');
+      }
+    }
+  };
+
+  // 2. Pastikan CSS lama .portal-card-wajib tidak menimpa tema .koptri-th-wajib
+  var stAntiGlitch = document.createElement('style');
+  stAntiGlitch.textContent = [
+    '#kc-1.koptri-cbox.koptri-th-wajib { background: linear-gradient(145deg, #f0fdf4 0%, #dcfce7 100%) !important; border: 1px solid #86efac !important; min-height: 152px !important; padding: 14px 13px 11px !important; }',
+    '#kc-1 .koptri-c-head, #kc-1 .koptri-c-ico, #kc-1 .koptri-c-title, #kc-1 .koptri-c-num, #kc-1 .koptri-c-sub, #kc-1 .koptri-c-btn { transition: none !important; animation: none !important; }'
+  ].join('\n');
+  document.head.appendChild(stAntiGlitch);
+
+  // 3. Hapus class bawaan lama jika terlanjur menempel di #kc-1 s.d. #kc-4
+  function bersihkanClassLama() {
+    var ids = new Array('kc-1', 'kc-2', 'kc-3', 'kc-4');
+    for (var i = 0; i < ids.length; i++) {
+      var el = document.getElementById(ids[i]);
+      if (el && el.classList.contains('portal-card-wajib')) {
+        el.classList.remove('portal-card-wajib');
+      }
+    }
+  }
+
+  bersihkanClassLama();
+  setInterval(bersihkanClassLama, 250);
+})();
+// === [END PATCH-ID: KOPTRI-P15] ===
 
