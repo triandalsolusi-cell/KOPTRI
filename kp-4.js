@@ -1,4 +1,4 @@
-// === [CORE: KP-4 V4 PART A] RENDERER & RINGKASAN ===
+// === [CORE: KP-4 V5 PART A] RENDERER & RINGKASAN ===
 window.KOPTRI_BUILD_HTML = function (d) {
   var rows = new Array(
     '<div class="koptri-sim-box">',
@@ -32,7 +32,9 @@ window.KOPTRI_UPDATE_RINGKASAN = function () {
       if (pb) { pb.dataset.pinj = '1'; pb.classList.add('portal-card-pinjaman'); pCard = pb; }
     }
     if (low === 'total bayar bulanan' || low.indexOf('potongan simpanan wajib / bln') === 0) { var ob = n.parentElement && n.parentElement.parentElement && n.parentElement.parentElement.parentElement; if (ob && ob.id !== 'koptri-sim-box') ob.classList.add('koptri-hide-legacy'); }
-    if (low.indexOf('syarat:') === 0 && n.parentElement && n.parentElement.id !== 'koptri-dynamic-note') n.parentElement.classList.add('koptri-hide-legacy');
+    if ((low.indexOf('syarat:') === 0 || low.indexOf('pilih jenis pinjaman untuk melihat syarat') === 0) && n.parentElement && n.parentElement.id !== 'koptri-dynamic-note') {
+      n.parentElement.classList.add('koptri-hide-legacy');
+    }
   }
   if (wCard && pCard && wCard.parentElement === pCard.parentElement) wCard.parentElement.classList.add('portal-equal-grid');
 
@@ -53,7 +55,7 @@ window.KOPTRI_UPDATE_RINGKASAN = function () {
     }
   }
 };
-// === [CORE: KP-4 V4 PART B] FORM LOGIC, ANTI-BLINK & HOOK EXECUTOR ===
+// === [CORE: KP-4 V5 PART B] LOGIKA FORM & KALKULASI PELUNASAN TOP UP + BUNGA ===
 window.KOPTRI_RUN = function (force) {
   window.onJenisChange = function () {};
   window.hitungSimulasi = function () {};
@@ -66,46 +68,49 @@ window.KOPTRI_RUN = function (force) {
   var selJ = document.getElementById('jenisPinjaman'), selN = document.getElementById('nominalPinjaman'), selT = document.getElementById('tenorPinjaman');
   if (!selJ || !selN || !selT) return;
 
-  // Lepaskan atribut onchange bawaan HTML agar tidak memanggil fungsi lama
   if (selJ.hasAttribute('onchange')) selJ.removeAttribute('onchange');
   if (selN.hasAttribute('onchange')) selN.removeAttribute('onchange');
   if (selT.hasAttribute('onchange')) selT.removeAttribute('onchange');
 
   var valTot = document.getElementById('valTotalSimpanan');
-  var sisaReg = sb.aktif ? (sb.punyaReguler ? sb.sisaPokok : 0) : (valTot ? (Number((valTot.textContent || '').replace(/[^\d]/g, '')) || 0) : 0);
+  var sisaRegPokok = sb.aktif ? (sb.punyaReguler ? sb.sisaPokok : 0) : (valTot ? (Number((valTot.textContent || '').replace(/[^\d]/g, '')) || 0) : 0);
+  var lunasRegPenuh = sb.aktif ? cfg.hitungPelunasanReguler(sb) : sisaRegPokok;
   var adaIns = sb.aktif ? sb.punyaInstan : false;
   var tagIns = adaIns ? (sb.nominalInstan + Math.round(sb.nominalInstan * 0.02)) : 0;
-  var wajibLunasTopUp = sisaReg + tagIns;
+  var wajibLunasTopUp = lunasRegPenuh + tagIns;
 
-  // Diff-check Jenis Pinjaman
-  var stateJ = (sisaReg > 0 ? '1' : '0') + '|' + (adaIns ? '1' : '0');
+  // 1. State Jenis Pinjaman
+  var stateJ = (sisaRegPokok > 0 ? '1' : '0') + '|' + (adaIns ? '1' : '0');
   if (selJ.dataset.stateJ !== stateJ || selJ.options.length !== 3 || selJ.options[0].value !== 'Reguler') {
     selJ.dataset.stateJ = stateJ;
     selJ.innerHTML = '<option value="Reguler">Reguler</option><option value="Top Up">Top Up</option><option value="Instan">Instan</option>';
-    selJ.options[0].disabled = (sisaReg > 0);
-    selJ.options[0].textContent = (sisaReg > 0) ? 'Reguler (Nonaktif - Ada Pinjaman Aktif)' : 'Reguler';
-    selJ.options[1].disabled = (sisaReg <= 0);
-    selJ.options[1].textContent = (sisaReg <= 0) ? 'Top Up (Khusus Pinjaman Aktif)' : 'Top Up';
+    selJ.options[0].disabled = (sisaRegPokok > 0);
+    selJ.options[0].textContent = (sisaRegPokok > 0) ? 'Reguler (Nonaktif - Ada Pinjaman Aktif)' : 'Reguler';
+    selJ.options[1].disabled = (sisaRegPokok <= 0);
+    selJ.options[1].textContent = (sisaRegPokok <= 0) ? 'Top Up (Khusus Pinjaman Aktif)' : 'Top Up';
     selJ.options[2].disabled = adaIns;
     selJ.options[2].textContent = adaIns ? 'Instan (Nonaktif - Ada Instan Aktif)' : 'Instan';
-    if (sisaReg > 0 && selJ.value === 'Reguler') selJ.value = 'Top Up';
-    else if (sisaReg <= 0 && selJ.value === 'Top Up') selJ.value = 'Reguler';
+    if (sisaRegPokok > 0 && selJ.value === 'Reguler') selJ.value = 'Top Up';
+    else if (sisaRegPokok <= 0 && selJ.value === 'Top Up') selJ.value = 'Reguler';
     if (selJ.options[selJ.selectedIndex] && selJ.options[selJ.selectedIndex].disabled) {
       for (var x = 0; x < 3; x++) if (!selJ.options[x].disabled) { selJ.selectedIndex = x; break; }
     }
   }
 
+  // 2. State Nominal Pinjaman
   var jenis = selJ.value || 'Reguler';
   var list = (jenis === 'Instan') ? cfg.NOM_INSTAN : (jenis === 'Top Up' ? cfg.NOM_REG.filter(function (v) { return (v - Math.round(v * 0.01) - wajibLunasTopUp) > 0; }) : cfg.NOM_REG);
   if (!list || list.length === 0) list = new Array(0);
 
-  // Diff-check Nominal Aktual (Mencegah overwrite lama bertahan)
-  var optFirst = selN.options.length > 0 ? Number(selN.options[0].value) : -1;
-  var optLast = selN.options.length > 0 ? Number(selN.options[selN.options.length - 1].value) : -1;
-  var tgtFirst = list.length > 0 ? list[0] : 0;
-  var tgtLast = list.length > 0 ? list[list.length - 1] : 0;
+  var perluUpdateNom = (selN.options.length !== Math.max(1, list.length));
+  if (!perluUpdateNom) {
+    if (list.length === 0) { if (Number(selN.options[0].value) !== 0) perluUpdateNom = true; }
+    else {
+      for (var m = 0; m < list.length; m++) { if (Number(selN.options[m].value) !== list[m]) { perluUpdateNom = true; break; } }
+    }
+  }
 
-  if (selN.options.length !== Math.max(1, list.length) || optFirst !== tgtFirst || optLast !== tgtLast) {
+  if (perluUpdateNom) {
     var pv = Number(selN.value) || 0;
     selN.innerHTML = '';
     if (list.length === 0) {
@@ -118,7 +123,7 @@ window.KOPTRI_RUN = function (force) {
     }
   }
 
-  // Tenor Display Read-Only
+  // 3. Tenor Display
   var divDisp = document.getElementById('koptri-tenor-div');
   if (!divDisp) {
     divDisp = document.createElement('div'); divDisp.id = 'koptri-tenor-div';
@@ -133,7 +138,7 @@ window.KOPTRI_RUN = function (force) {
     selT.value = String(tenor);
   }
 
-  // Note & Simulasi
+  // 4. Note & Simulasi
   var nb = document.getElementById('koptri-dynamic-note');
   if (!nb && selJ.parentElement) { nb = document.createElement('div'); nb.id = 'koptri-dynamic-note'; nb.className = 'koptri-note-box'; selJ.parentElement.appendChild(nb); }
   if (nb && nb.dataset.j !== jenis) { nb.innerHTML = cfg.NOTE[jenis]; nb.dataset.j = jenis; }
@@ -141,27 +146,41 @@ window.KOPTRI_RUN = function (force) {
   var simB = document.getElementById('koptri-sim-box');
   if (!simB && selT.parentElement) { simB = document.createElement('div'); simB.id = 'koptri-sim-box'; selT.parentElement.appendChild(simB); }
   var uid = (window.STATE && STATE.user) ? STATE.user.id : '';
-  var sig = ['V4', sb.aktif, sisaReg, sb.cicilanReguler, adaIns, sb.nominalInstan, uid, jenis, nom].join('|');
+  var sig = ['V5', sb.aktif, lunasRegPenuh, sb.cicilanReguler, adaIns, sb.nominalInstan, uid, jenis, nom].join('|');
 
   if (simB && (force || window.KOPTRI_LAST_SIG !== sig || !simB.innerHTML) && nom >= 500000) {
     window.KOPTRI_LAST_SIG = sig;
     if (sb.aktif) {
-      var adm = Math.round(nom * 0.01), pot = (jenis === 'Top Up') ? (sisaReg + tagIns) : 0, cair = Math.max(0, nom - adm - pot);
+      var adm = Math.round(nom * 0.01);
+      var pot = (jenis === 'Top Up') ? wajibLunasTopUp : 0;
+      var cair = Math.max(0, nom - adm - pot);
       var cicil = (jenis === 'Instan') ? (nom + Math.round(nom * 0.02)) : (Math.round(nom / tenor) + Math.round((nom * 0.10) / 12));
-      var lain = (jenis === 'Instan' && sisaReg > 0) ? sb.cicilanReguler : 0;
-      var lblPot = (tagIns > 0) ? 'Pelunasan Pinjaman Sebelumnya<br><small style="color:#64748b">(Reguler + Instan)</small>' : 'Pelunasan Pinjaman Sebelumnya';
-      simB.innerHTML = window.KOPTRI_BUILD_HTML({ pokok: nom, admin: adm, pot: pot, lblPot: lblPot, cair: cair, tenor: tenor, cicil: cicil, wajib: sb.wajibBulan, lain: lain, lblLain: 'Cicilan Pinjaman Reguler Berjalan', totalDepan: sb.wajibBulan + lain + cicil });
+      var lain = (jenis === 'Instan' && sisaRegPokok > 0) ? sb.cicilanReguler : ((jenis === 'Reguler' && adaIns) ? tagIns : 0);
+      var lblLain = (jenis === 'Instan') ? 'Cicilan Pinjaman Reguler Berjalan' : 'Tagihan Pinjaman Instan Berjalan';
+      var ketSub = (tagIns > 0) ? '(Pokok + Bunga Reguler &amp; Instan)' : '(Pokok + Sisa Bunga Tenor)';
+      simB.innerHTML = window.KOPTRI_BUILD_HTML({
+        pokok: nom, admin: adm, pot: pot,
+        lblPot: 'Pelunasan Pinjaman Sebelumnya<br><small style="color:#64748b">' + ketSub + '</small>',
+        cair: cair, tenor: tenor, cicil: cicil, wajib: sb.wajibBulan,
+        lain: lain, lblLain: lblLain, totalDepan: sb.wajibBulan + lain + cicil
+      });
     } else {
       if (window.KOPTRI_CACHE[sig]) { simB.innerHTML = window.KOPTRI_CACHE[sig]; return; }
       google.script.run.withSuccessHandler(function (r) {
         if (!r || !r.ok || !r.data) return;
-        var h = r.data.hitungan, w = 100000, lain = Math.max(0, h.tagihanBulanDepan - h.cicilanPinjamanIni - w);
-        var potF = h.potonganPelunasan + (jenis === 'Top Up' ? lain : 0), cairF = Math.max(0, h.pokok - h.biayaAdmin - potF);
-        var lainF = (jenis === 'Top Up') ? 0 : lain, totF = w + lainF + h.cicilanPinjamanIni;
+        var h = r.data.hitungan;
+        var w = (r.data.anggota && r.data.anggota.wajibBulan) ? Number(r.data.anggota.wajibBulan) : 100000;
+        var lain = Math.max(0, h.tagihanBulanDepan - h.cicilanPinjamanIni - w);
         var lblLain = (jenis === 'Instan') ? 'Cicilan Pinjaman Reguler Berjalan' : 'Tagihan Pinjaman Instan Berjalan';
-        var lblPotR = (jenis === 'Top Up' && lain > 0) ? 'Pelunasan Pinjaman Sebelumnya<br><small style="color:#64748b">(Reguler + Instan)</small>' : 'Pelunasan Pinjaman Sebelumnya';
-        var htm = window.KOPTRI_BUILD_HTML({ pokok: h.pokok, admin: h.biayaAdmin, pot: potF, lblPot: lblPotR, cair: cairF, tenor: r.data.tenorFinal, cicil: h.cicilanPinjamanIni, wajib: w, lain: lainF, lblLain: lblLain, totalDepan: totF });
-        window.KOPTRI_CACHE[sig] = htm; if (window.KOPTRI_LAST_SIG === sig) simB.innerHTML = htm;
+        var htm = window.KOPTRI_BUILD_HTML({
+          pokok: h.pokok, admin: h.biayaAdmin, pot: h.potonganPelunasan,
+          lblPot: 'Pelunasan Pinjaman Sebelumnya<br><small style="color:#64748b">(Pokok + Sisa Bunga Tenor)</small>',
+          cair: h.danaDiterima, tenor: r.data.tenorFinal,
+          cicil: h.cicilanPinjamanIni, wajib: w,
+          lain: lain, lblLain: lblLain, totalDepan: h.tagihanBulanDepan
+        });
+        window.KOPTRI_CACHE[sig] = htm;
+        if (window.KOPTRI_LAST_SIG === sig) simB.innerHTML = htm;
       }).portalHitungSimulasiKoptri(uid, jenis, nom);
     }
   }
@@ -181,8 +200,8 @@ window.KOPTRI_RUN = function (force) {
 };
 
 (function () {
-  if (window.__KP4_V4_BOUND__) return;
-  window.__KP4_V4_BOUND__ = true;
+  if (window.__KP4_V5_BOUND__) return;
+  window.__KP4_V5_BOUND__ = true;
 
   document.addEventListener('change', function (e) {
     if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
