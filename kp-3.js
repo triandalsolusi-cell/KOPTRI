@@ -1,4 +1,4 @@
-// === [CORE: KP-3 V4] PANEL SANDBOX & TOMBOL HEADER ===
+// === [CORE: KP-3 V5] PANEL SANDBOX & TOMBOL HEADER ===
 (function () {
   var st = document.createElement('style');
   st.textContent = [
