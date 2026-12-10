@@ -129,6 +129,60 @@
       }
     }
   };
+// ============================================================================
+// PATCH TAMBAHAN DI kp-perbaikan.js: TENOR READ-ONLY INSTAN TANPA TAP
+// Cara Pasang: Copy & Paste langsung di bagian PALING AKHIR kp-perbaikan.js
+// ============================================================================
+(function () {
+  function syncTenorBoxInstan() {
+    var cfg = window.KOPTRI_CFG;
+    var selJ = document.getElementById('jenisPinjaman');
+    var selN = document.getElementById('nominalPinjaman');
+    var selT = document.getElementById('tenorPinjaman');
+    if (!cfg || !selJ || !selN || !selT) return;
+
+    // Sembunyikan <select> Tenor bawaan dan ganti dengan kotak tampilan read-only yang responsif seketika
+    var disp = document.getElementById('koptri-tenor-display');
+    if (!disp) {
+      disp = document.createElement('input');
+      disp.type = 'text';
+      disp.id = 'koptri-tenor-display';
+      disp.readOnly = true;
+      disp.className = selT.className + ' koptri-readonly';
+      disp.style.cssText = 'width:100%;padding:10px 12px;border:1px solid #cbd5e1;border-radius:10px;font-size:14px;background:#e2e8f0;color:#334155;font-weight:700;cursor:not-allowed;';
+      selT.style.display = 'none';
+      selT.parentElement.insertBefore(disp, selT);
+    }
+
+    var jenis = selJ.value || 'Reguler';
+    var nom = Number(selN.value) || (selN.options.length > 0 ? Number(selN.options[0].value) : 0);
+    var tenor = cfg.hitungTenor(jenis, nom);
+    var teks = tenor + ' Bulan';
+
+    if (disp.value !== teks) {
+      disp.value = teks;
+    }
+    if (selT.options.length !== 1 || Number(selT.value) !== tenor) {
+      selT.innerHTML = '<option value="' + tenor + '">' + teks + '</option>';
+      selT.value = String(tenor);
+    }
+  }
+
+  // Pantau setiap perubahan pada Jenis maupun Nominal secara langsung
+  document.addEventListener('change', function (e) {
+    if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
+      syncTenorBoxInstan();
+      setTimeout(syncTenorBoxInstan, 30);
+    }
+  });
+
+  // Pantau perubahan opsi dropdown secara otomatis (misal saat Top Up memfilter nominal)
+  var obsTenor = new MutationObserver(syncTenorBoxInstan);
+  obsTenor.observe(document.body, { childList: true, subtree: true });
+
+  syncTenorBoxInstan();
+  setInterval(syncTenorBoxInstan, 150);
+})();
 
   setInterval(function () { window.KOPTRI_OVERRIDE(false); }, 250);
 })();
