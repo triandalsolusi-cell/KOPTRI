@@ -439,4 +439,64 @@ window.KOPTRI_SB_EVAL = function (sb, jenis, nominal) {
   if (window.KOPTRI_APP) window.KOPTRI_APP.registerPatch('KOPTRI-P05', sinkronSandboxDenganLogika);
 })();
 // === [END PATCH-ID: KOPTRI-P05-PART2] ===
+// === [START PATCH-ID: KOPTRI-P06] HAPUS KOLOM SIMPANAN LAMA & SEJAJARKAN 2 KARTU RINGKASAN ===
+(function () {
+  var stGrid = document.createElement('style');
+  stGrid.textContent = [
+    '.koptri-ringkasan-2col { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 12px !important; align-items: stretch !important; width: 100% !important; }',
+    '.koptri-ringkasan-2col > div { width: 100% !important; height: 100% !important; min-height: 118px !important; margin: 0 !important; box-sizing: border-box !important; display: flex !important; flex-direction: column !important; justify-content: space-between !important; }',
+    '.koptri-ringkasan-2col > div[style*="grid-column"] { grid-column: auto !important; }'
+  ].join('\n');
+  document.head.appendChild(stGrid);
+
+  function rapikanGridRingkasan() {
+    var w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, null, false);
+    var n, cardWajib = null, cardPinjaman = null;
+    var toRemove = new Array();
+
+    while ((n = w.nextNode())) {
+      var raw = (n.nodeValue || '').trim().toLowerCase();
+      var parentBox = n.parentElement && n.parentElement.parentElement;
+      if (!parentBox || parentBox.closest('#koptri-sim-box')) continue;
+
+      // Tandai kotak Simpanan Pokok & Simpanan Sukarela untuk dihapus dari DOM
+      if ((raw === 'simpanan pokok' || raw === 'simpanan sukarela') && (parentBox.textContent || '').length < 180) {
+        toRemove.push(parentBox);
+      }
+
+      // Identifikasi kartu Simpanan Wajib
+      if (raw === 'simpanan wajib' && (parentBox.textContent || '').length < 220) {
+        cardWajib = parentBox;
+      }
+
+      // Identifikasi kartu Sisa Pinjaman
+      if ((raw === 'sisa pinjaman' || raw.indexOf('total simpanan') === 0) && (parentBox.textContent || '').length < 250) {
+        cardPinjaman = parentBox;
+      }
+    }
+
+    // Hapus permanen elemen Simpanan Pokok & Sukarela agar tidak menyisakan ruang grid
+    for (var i = 0; i < toRemove.length; i++) {
+      if (toRemove[i] && toRemove[i].parentElement) {
+        toRemove[i].parentElement.removeChild(toRemove[i]);
+      }
+    }
+
+    // Sejajarkan kedua kartu yang tersisa dalam 1 baris grid 2 kolom (50% : 50%)
+    if (cardWajib && cardPinjaman) {
+      var container = cardWajib.parentElement;
+      if (container && container === cardPinjaman.parentElement) {
+        container.classList.add('koptri-ringkasan-2col');
+      }
+    }
+  }
+
+  if (window.KOPTRI_APP) {
+    window.KOPTRI_APP.registerPatch('KOPTRI-P06', rapikanGridRingkasan);
+  }
+
+  rapikanGridRingkasan();
+  setInterval(rapikanGridRingkasan, 500);
+})();
+// === [END PATCH-ID: KOPTRI-P06] ===
 
