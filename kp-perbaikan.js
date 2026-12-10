@@ -251,3 +251,160 @@ window.koptriMobileRefresh = function (btnEl) {
   setTimeout(function () { sinkronFinal(true); }, 200);
 })();
 // === [END PATCH-ID: KOPTRI-P03] ===
+// === [START PATCH-ID: KOPTRI-P04] SINKRON PENUH SANDBOX KE JENIS, RINGKASAN & SIMULASI ===
+(function () {
+  var LIST_INSTAN = new Array(500000, 600000, 700000, 800000, 900000);
+  var LIST_REGULER = new Array(1000000, 1500000, 2000000, 2500000, 3000000, 3500000, 4000000, 4500000, 5000000);
+
+  function hitungPelunasanReguler(sb) {
+    if (!sb || !sb.punyaReguler) return 0;
+    var sisaPokok = Number(sb.sisaPokok) || 0;
+    var cicilBln = Number(sb.cicilanReguler) || 0;
+    var sisaTenor = Math.max(0, (Number(sb.tenorTotal) || 0) - (Number(sb.tenorJalan) || 0));
+    return (sisaTenor > 0 && cicilBln > 0) ? (sisaTenor * cicilBln) : sisaPokok;
+  }
+
+  function renderBox(d) {
+    var rows = new Array(
+      '<div class="koptri-sim-box">',
+      '<div class="koptri-sim-row"><span>Nominal Pengajuan</span><span>Rp ' + d.pokok.toLocaleString('id-ID') + '</span></div>',
+      '<div class="koptri-sim-row"><span>Biaya Administrasi (1%)</span><span>- Rp ' + d.admin.toLocaleString('id-ID') + '</span></div>'
+    );
+    if (d.pot > 0) rows.push('<div class="koptri-sim-row"><span>' + d.lblPot + '</span><span>- Rp ' + d.pot.toLocaleString('id-ID') + '</span></div>');
+    rows.push(
+      '<div class="koptri-sim-row sim-highlight"><span>Dana Diterima Bersih</span><span>Rp ' + d.cair.toLocaleString('id-ID') + '</span></div>',
+      '<div class="sim-divider"></div>',
+      '<div class="koptri-sim-row"><span>Cicilan Pinjaman (' + d.tenor + ' Bulan)</span><span>Rp ' + d.cicil.toLocaleString('id-ID') + ' / bulan</span></div>',
+      '<div class="koptri-sim-row"><span>Simpanan Wajib per Bulan</span><span>+ Rp ' + d.wajib.toLocaleString('id-ID') + '</span></div>'
+    );
+    if (d.lain > 0) rows.push('<div class="koptri-sim-row"><span>' + d.lblLain + '</span><span>+ Rp ' + d.lain.toLocaleString('id-ID') + '</span></div>');
+    rows.push('<div class="koptri-sim-row"><span>Estimasi Total Tagihan Bulan Depan</span><span>Rp ' + d.totalDepan.toLocaleString('id-ID') + '</span></div></div>');
+    return rows.join('');
+  }
+
+  function jalankanSandboxPenuh() {
+    var sb = window.KOPTRI_SANDBOX;
+    if (!sb || !sb.aktif) return;
+
+    var selJ = document.getElementById('jenisPinjaman');
+    var selN = document.getElementById('nominalPinjaman');
+    var selT = document.getElementById('tenorPinjaman');
+    var divDisp = document.getElementById('koptri-tenor-div');
+    var simB = document.getElementById('koptri-sim-box');
+    var nb = document.getElementById('koptri-dynamic-note');
+    var valTot = document.getElementById('valTotalSimpanan');
+
+    var punyaReg = Boolean(sb.punyaReguler) && (Number(sb.sisaPokok) > 0);
+    var sisaPokok = punyaReg ? (Number(sb.sisaPokok) || 0) : 0;
+    var cicilReg = punyaReg ? (Number(sb.cicilanReguler) || 0) : 0;
+    var lunasReg = punyaReg ? hitungPelunasanReguler(sb) : 0;
+
+    var punyaIns = Boolean(sb.punyaInstan);
+    var nomIns = punyaIns ? (Number(sb.nominalInstan) || 500000) : 0;
+    var tagIns = punyaIns ? (nomIns + Math.round(nomIns * 0.02)) : 0;
+    var totalWajibTopUp = lunasReg + tagIns;
+
+    // 1. Update Kartu Ringkasan Sisa Pinjaman
+    if (valTot) valTot.textContent = 'Rp ' + (sisaPokok + nomIns).toLocaleString('id-ID');
+
+    if (!selJ || !selN || !selT) return;
+
+    // 2. Pastikan opsi Jenis Pinjaman (Reguler, Top Up, Instan) & kunci statusnya
+    if (selJ.options.length !== 3 || selJ.options[0].value !== 'Reguler') {
+      selJ.innerHTML = '<option value="Reguler">Reguler</option><option value="Top Up">Top Up</option><option value="Instan">Instan</option>';
+    }
+    selJ.options[0].disabled = punyaReg;
+    selJ.options[0].textContent = punyaReg ? 'Reguler (Nonaktif - Ada Pinjaman Aktif)' : 'Reguler';
+    selJ.options[1].disabled = !punyaReg;
+    selJ.options[1].textContent = !punyaReg ? 'Top Up (Khusus Pinjaman Aktif)' : 'Top Up';
+    selJ.options[2].disabled = punyaIns;
+    selJ.options[2].textContent = punyaIns ? 'Instan (Nonaktif - Ada Instan Aktif)' : 'Instan';
+
+    // Paksa pindah otomatis ke Top Up jika punyaReguler aktif & saat ini masih di Reguler
+    if (punyaReg && selJ.value === 'Reguler') selJ.value = 'Top Up';
+    if (!punyaReg && selJ.value === 'Top Up') selJ.value = 'Reguler';
+    if (selJ.options[selJ.selectedIndex] && selJ.options[selJ.selectedIndex].disabled) {
+      for (var x = 0; x < 3; x++) if (!selJ.options[x].disabled) { selJ.selectedIndex = x; break; }
+    }
+
+    var jenis = selJ.value || 'Reguler';
+
+    // 3. Filter Daftar Nominal sesuai Jenis & Kewajiban Pelunasan Penuh (Pokok + Bunga)
+    var list = new Array();
+    if (jenis === 'Instan') {
+      list = LIST_INSTAN.slice();
+    } else if (jenis === 'Top Up') {
+      for (var i = 0; i < LIST_REGULER.length; i++) {
+        var v = LIST_REGULER[i];
+        if ((v - Math.round(v * 0.01) - totalWajibTopUp) > 0) list.push(v);
+      }
+    } else {
+      list = LIST_REGULER.slice();
+    }
+
+    var bedaNom = (selN.options.length !== Math.max(1, list.length));
+    if (!bedaNom && list.length > 0) {
+      for (var j = 0; j < list.length; j++) if (Number(selN.options[j].value) !== list[j]) { bedaNom = true; break; }
+    }
+    if (bedaNom) {
+      var prev = Number(selN.value) || 0;
+      selN.innerHTML = '';
+      if (list.length === 0) {
+        var oz = document.createElement('option'); oz.value = '0'; oz.textContent = 'Plafon Maksimal Rp 5.000.000 Tercapai'; selN.appendChild(oz);
+      } else {
+        for (var k = 0; k < list.length; k++) {
+          var o = document.createElement('option'); o.value = String(list[k]); o.textContent = 'Rp ' + list[k].toLocaleString('id-ID'); selN.appendChild(o);
+        }
+        selN.value = (list.indexOf(prev) !== -1) ? String(prev) : String(list[0]);
+      }
+    }
+
+    // 4. Update Tenor & Ketentuan
+    var nom = Number(selN.value) || 0;
+    var tenor = (jenis === 'Instan') ? 1 : (nom <= 2000000 ? 2 : (nom <= 3000000 ? 3 : 5));
+    var teksT = tenor + ' Bulan';
+    if (divDisp) divDisp.textContent = teksT;
+    if (selT) { selT.innerHTML = '<option value="' + tenor + '">' + teksT + '</option>'; selT.value = String(tenor); }
+    if (nb && window.KOPTRI_CFG && window.KOPTRI_CFG.NOTE[jenis]) {
+      nb.innerHTML = window.KOPTRI_CFG.NOTE[jenis];
+    }
+
+    // 5. Render Rincian Simulasi
+    if (!simB) { simB = document.createElement('div'); simB.id = 'koptri-sim-box'; selT.parentElement.appendChild(simB); }
+    if (nom < 500000) return;
+
+    var adm = Math.round(nom * 0.01);
+    var pot = (jenis === 'Top Up') ? totalWajibTopUp : 0;
+    var cair = Math.max(0, nom - adm - pot);
+    var cicil = (jenis === 'Instan') ? (nom + Math.round(nom * 0.02)) : (Math.round(nom / tenor) + Math.round((nom * 0.10) / 12));
+    var lain = (jenis === 'Instan' && punyaReg) ? cicilReg : ((jenis === 'Reguler' && punyaIns) ? tagIns : 0);
+    var wajib = Number(sb.wajibBulan) || 100000;
+    var lblLain = (jenis === 'Instan') ? 'Cicilan Pinjaman Reguler Berjalan' : 'Tagihan Pinjaman Instan Berjalan';
+    var ketSub = (tagIns > 0) ? '(Pokok + Bunga Reguler &amp; Instan)' : '(Pokok + Sisa Bunga Tenor)';
+
+    simB.innerHTML = renderBox({
+      pokok: nom, admin: adm, pot: pot,
+      lblPot: 'Pelunasan Pinjaman Sebelumnya<br><small style="color:#64748b">' + ketSub + '</small>',
+      cair: cair, tenor: tenor, cicil: cicil, wajib: wajib,
+      lain: lain, lblLain: lblLain, totalDepan: wajib + lain + cicil
+    });
+  }
+
+  // Tangkap tombol Terapkan ke Layar (#sb-apply) & setiap perubahan dropdown di Mode Simulasi
+  document.addEventListener('click', function (e) {
+    if (e.target && e.target.id === 'sb-apply') {
+      setTimeout(jalankanSandboxPenuh, 20);
+      setTimeout(jalankanSandboxPenuh, 120);
+    }
+  }, true);
+
+  document.addEventListener('change', function (e) {
+    if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
+      setTimeout(jalankanSandboxPenuh, 20);
+    }
+  }, true);
+
+  if (window.KOPTRI_APP) window.KOPTRI_APP.registerPatch('KOPTRI-P04', jalankanSandboxPenuh);
+})();
+// === [END PATCH-ID: KOPTRI-P04] ===
+
