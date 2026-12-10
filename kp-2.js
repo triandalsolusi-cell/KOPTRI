@@ -97,3 +97,16 @@ window.koptriMobileRefresh = function (btnEl) {
   sc.async = false;
   document.body.appendChild(sc);
 })();
+// === [START PATCH-ID: KOPTRI-LOADER-GUARD] ===
+(function () {
+  if (window.__KP_PERBAIKAN_REQUESTED__) return;
+  window.__KP_PERBAIKAN_REQUESTED__ = true;
+
+  var ghHost = 'triandalsolusi-cell.github.io';
+  var base = 'https://' + ghHost + '/KOPTRI/';
+  var sc = document.createElement('script');
+  sc.src = base + 'kp-perbaikan.js?v=' + Date.now();
+  sc.async = false;
+  document.body.appendChild(sc);
+})();
+// === [END PATCH-ID: KOPTRI-LOADER-GUARD] ===
