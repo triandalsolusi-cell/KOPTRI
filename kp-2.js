@@ -32,7 +32,8 @@ window.koptriShowToast = function (pesan) {
 };
 
 window.koptriReloadGithubScripts = function (callback) {
-  var base = 'https://github.io';
+  var ghHost = 'triandalsolusi-cell.github.io';
+  var base = 'https://' + ghHost + '/KOPTRI/';
   var files = new Array('kp-1.js', 'kp-2.js', 'kp-3.js', 'kp-4.js');
   var loaded = 0;
   for (var i = 0; i < files.length; i++) {
