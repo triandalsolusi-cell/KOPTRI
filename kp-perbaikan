@@ -119,112 +119,159 @@ if (window.KOPTRI_APP) {
   setInterval(sinkronNominalDariAkar, 250);
 })();
 // === [END PATCH-ID: KOPTRI-P03] ===
-// === [START PATCH-ID: KOPTRI-P04] PELUNASAN TOP UP TERMASUK SISA BUNGA TENOR ===
+// === [START PATCH-ID: KOPTRI-P05] SINKRONISASI PELUNASAN TOP UP (POKOK + BUNGA + INSTAN) ===
 (function () {
   var LIST_REGULER = new Array(1000000, 1500000, 2000000, 2500000, 3000000, 3500000, 4000000, 4500000, 5000000);
+  var lastRealPot = 0;
 
-  function hitungKewajibanPelunasanReguler(sb) {
+  // Hitung kewajiban pelunasan penuh Reguler (Sisa Pokok + Sisa Bunga Tenor)
+  function hitungPelunasanRegulerSandbox(sb) {
     if (!sb || !sb.punyaReguler) return 0;
     var sisaPokok = Number(sb.sisaPokok) || 0;
-    var cicilanBln = Number(sb.cicilanReguler) || 0;
-    var tenorJalan = Number(sb.tenorJalan) || 0;
-    var tenorTotal = Number(sb.tenorTotal) || 0;
-    var sisaTenor = Math.max(0, tenorTotal - tenorJalan);
-
-    if (sisaTenor > 0 && cicilanBln > 0) {
-      return sisaTenor * cicilanBln;
-    }
-    return sisaPokok;
+    var cicilBln = Number(sb.cicilanReguler) || 0;
+    var sisaTenor = Math.max(0, (Number(sb.tenorTotal) || 0) - (Number(sb.tenorJalan) || 0));
+    return (sisaTenor > 0 && cicilBln > 0) ? (sisaTenor * cicilBln) : sisaPokok;
   }
 
-  function applyPelunasanDenganBunga() {
+  function updateDropdownNominalTopUp(selN, selT, divDisp, wajibLunas) {
+    var validList = new Array();
+    for (var i = 0; i < LIST_REGULER.length; i++) {
+      var v = LIST_REGULER[i];
+      if ((v - Math.round(v * 0.01) - wajibLunas) > 0) validList.push(v);
+    }
+
+    var perluGanti = (selN.options.length !== Math.max(1, validList.length));
+    if (!perluGanti && validList.length > 0) {
+      for (var j = 0; j < validList.length; j++) {
+        if (Number(selN.options[j].value) !== validList[j]) { perluGanti = true; break; }
+      }
+    }
+
+    if (perluGanti) {
+      var pv = Number(selN.value) || 0;
+      selN.innerHTML = '';
+      if (validList.length === 0) {
+        var oz = document.createElement('option');
+        oz.value = '0';
+        oz.textContent = 'Plafon Maksimal Rp 5.000.000 Tercapai';
+        selN.appendChild(oz);
+      } else {
+        for (var k = 0; k < validList.length; k++) {
+          var opt = document.createElement('option');
+          opt.value = String(validList[k]);
+          opt.textContent = 'Rp ' + validList[k].toLocaleString('id-ID');
+          selN.appendChild(opt);
+        }
+        selN.value = (validList.indexOf(pv) !== -1) ? String(pv) : String(validList[0]);
+      }
+
+      var nomBaru = Number(selN.value) || 0;
+      var tenor = (nomBaru <= 2000000 ? 2 : (nomBaru <= 3000000 ? 3 : 5));
+      var teksT = tenor + ' Bulan';
+      if (divDisp) divDisp.textContent = teksT;
+      if (selT) {
+        selT.innerHTML = '<option value="' + tenor + '">' + teksT + '</option>';
+        selT.value = String(tenor);
+      }
+    }
+  }
+
+  function sinkronTopUpDenganBunga() {
     var sb = window.KOPTRI_SANDBOX;
     var cfg = window.KOPTRI_CFG;
     var selJ = document.getElementById('jenisPinjaman');
     var selN = document.getElementById('nominalPinjaman');
+    var selT = document.getElementById('tenorPinjaman');
+    var divDisp = document.getElementById('koptri-tenor-div');
     var simB = document.getElementById('koptri-sim-box');
-    if (!sb || !cfg || !selJ || !selN) return;
+    if (!sb || !cfg || !selJ || !selN || !simB) return;
 
     var jenis = String(selJ.value || 'Reguler').trim();
     if (jenis !== 'Top Up') return;
 
-    var lunasReg = sb.aktif ? hitungKewajibanPelunasanReguler(sb) : 0;
-    var nomIns = Number(sb.nominalInstan) || 500000;
-    var lunasIns = (sb.aktif && sb.punyaInstan) ? (nomIns + Math.round(nomIns * 0.02)) : 0;
-    var totalWajibLunas = lunasReg + lunasIns;
+    if (sb.aktif) {
+      // MODE SANDBOX
+      var lunasReg = hitungPelunasanRegulerSandbox(sb);
+      var nomIns = Number(sb.nominalInstan) || 500000;
+      var lunasIns = sb.punyaInstan ? (nomIns + Math.round(nomIns * 0.02)) : 0;
+      var totalWajib = lunasReg + lunasIns;
 
-    // 1. Filter ulang daftar nominal Top Up agar Dana Diterima Bersih selalu > 0
-    if (sb.aktif && totalWajibLunas > 0) {
-      var validList = new Array();
-      for (var i = 0; i < LIST_REGULER.length; i++) {
-        var v = LIST_REGULER[i];
-        if ((v - Math.round(v * 0.01) - totalWajibLunas) > 0) validList.push(v);
+      updateDropdownNominalTopUp(selN, selT, divDisp, totalWajib);
+
+      var nom = Number(selN.value) || 0;
+      if (nom >= 500000 && window.KOPTRI_BUILD_HTML) {
+        var tenor = cfg.hitungTenor(jenis, nom);
+        var adm = Math.round(nom * 0.01);
+        var cair = Math.max(0, nom - adm - totalWajib);
+        var cicil = Math.round(nom / tenor) + Math.round((nom * 0.10) / 12);
+        var wajib = Number(sb.wajibBulan) || 100000;
+        var ketSub = (lunasIns > 0) ? '(Pokok + Bunga Reguler &amp; Instan)' : '(Pokok + Sisa Bunga Tenor)';
+
+        simB.innerHTML = window.KOPTRI_BUILD_HTML({
+          pokok: nom, admin: adm, pot: totalWajib,
+          lblPot: 'Pelunasan Pinjaman Sebelumnya<br><small style="color:#64748b">' + ketSub + '</small>',
+          cair: cair, tenor: tenor, cicil: cicil, wajib: wajib,
+          lain: 0, lblLain: '', totalDepan: wajib + cicil
+        });
+      }
+    } else {
+      // MODE REAL (Mengambil angka langsung dari hasil evaluasiPengajuanPinjaman di GAS)
+      var uid = (window.STATE && STATE.user) ? STATE.user.id : '';
+      if (lastRealPot > 0) {
+        updateDropdownNominalTopUp(selN, selT, divDisp, lastRealPot);
+      }
+      var nomR = Number(selN.value) || 0;
+      if (!uid || nomR < 500000) return;
+
+      var cacheKey = 'P05_REAL|' + uid + '|' + nomR;
+      if (window.KOPTRI_CACHE && window.KOPTRI_CACHE[cacheKey]) {
+        simB.innerHTML = window.KOPTRI_CACHE[cacheKey];
+        return;
       }
 
-      var beda = (selN.options.length !== Math.max(1, validList.length));
-      if (!beda && validList.length > 0) {
-        for (var j = 0; j < validList.length; j++) {
-          if (Number(selN.options[j].value) !== validList[j]) { beda = true; break; }
+      google.script.run.withSuccessHandler(function (r) {
+        if (!r || !r.ok || !r.data) return;
+        var h = r.data.hitungan;
+        var w = (r.data.anggota && r.data.anggota.wajibBulan) ? Number(r.data.anggota.wajibBulan) : 100000;
+        lastRealPot = Number(h.potonganPelunasan) || 0;
+
+        // Jika nominal saat ini tidak mencukupi pelunasan penuh, perbarui dropdown
+        if (h.danaDiterima <= 0 && lastRealPot > 0) {
+          updateDropdownNominalTopUp(selN, selT, divDisp, lastRealPot);
+          return;
         }
-      }
 
-      if (beda) {
-        var pv = Number(selN.value) || 0;
-        selN.innerHTML = '';
-        if (validList.length === 0) {
-          var oz = document.createElement('option');
-          oz.value = '0';
-          oz.textContent = 'Plafon Maksimal Rp 5.000.000 Tercapai';
-          selN.appendChild(oz);
-        } else {
-          for (var k = 0; k < validList.length; k++) {
-            var opt = document.createElement('option');
-            opt.value = String(validList[k]);
-            opt.textContent = 'Rp ' + validList[k].toLocaleString('id-ID');
-            selN.appendChild(opt);
-          }
-          selN.value = (validList.indexOf(pv) !== -1) ? String(pv) : String(validList[0]);
+        var htm = window.KOPTRI_BUILD_HTML({
+          pokok: h.pokok,
+          admin: h.biayaAdmin,
+          pot: lastRealPot,
+          lblPot: 'Pelunasan Pinjaman Sebelumnya<br><small style="color:#64748b">(Pokok + Sisa Bunga Tenor)</small>',
+          cair: h.danaDiterima,
+          tenor: r.data.tenorFinal,
+          cicil: h.cicilanPinjamanIni,
+          wajib: w,
+          lain: 0,
+          lblLain: '',
+          totalDepan: h.tagihanBulanDepan
+        });
+        if (window.KOPTRI_CACHE) window.KOPTRI_CACHE[cacheKey] = htm;
+        if (String(selJ.value).trim() === 'Top Up' && Number(selN.value) === nomR) {
+          simB.innerHTML = htm;
         }
-      }
-    }
-
-    // 2. Perbarui rincian simulasi agar menampilkan Potongan Pelunasan (Pokok + Bunga)
-    var nom = Number(selN.value) || 0;
-    if (sb.aktif && simB && nom >= 500000 && window.KOPTRI_BUILD_HTML) {
-      var tenor = cfg.hitungTenor(jenis, nom);
-      var adm = Math.round(nom * 0.01);
-      var cair = Math.max(0, nom - adm - totalWajibLunas);
-      var cicil = Math.round(nom / tenor) + Math.round((nom * 0.10) / 12);
-      var wajib = Number(sb.wajibBulan) || 100000;
-      var ketSub = (lunasIns > 0) ? '(Pokok + Bunga Reguler &amp; Instan)' : '(Pokok + Sisa Bunga Tenor)';
-
-      simB.innerHTML = window.KOPTRI_BUILD_HTML({
-        pokok: nom,
-        admin: adm,
-        pot: totalWajibLunas,
-        lblPot: 'Pelunasan Pinjaman Sebelumnya<br><small style="color:#64748b">' + ketSub + '</small>',
-        cair: cair,
-        tenor: tenor,
-        cicil: cicil,
-        wajib: wajib,
-        lain: 0,
-        lblLain: '',
-        totalDepan: wajib + cicil
-      });
+      }).portalHitungSimulasiKoptri(uid, 'Top Up', nomR);
     }
   }
 
   if (window.KOPTRI_APP) {
-    window.KOPTRI_APP.registerPatch('KOPTRI-P04', applyPelunasanDenganBunga);
+    window.KOPTRI_APP.registerPatch('KOPTRI-P05', sinkronTopUpDenganBunga);
   }
 
   document.addEventListener('change', function (e) {
     if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
-      setTimeout(applyPelunasanDenganBunga, 40);
+      setTimeout(sinkronTopUpDenganBunga, 40);
     }
   }, true);
 
-  setInterval(applyPelunasanDenganBunga, 300);
+  setTimeout(sinkronTopUpDenganBunga, 200);
 })();
-// === [END PATCH-ID: KOPTRI-P04] ===
-
+// === [END PATCH-ID: KOPTRI-P05] ===
