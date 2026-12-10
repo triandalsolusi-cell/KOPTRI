@@ -743,4 +743,172 @@ window.KOPTRI_HELPER_P08 = {
   setInterval(rapikanKartuEleganP10, 400);
 })();
 // === [END PATCH-ID: KOPTRI-P10] ===
+// === [START PATCH-ID: KOPTRI-P11-PART1] CSS GRID 2X2 & TEMA 4 KARTU ===
+(function () {
+  var st4 = document.createElement('style');
+  st4.textContent = [
+    '.koptri-ringkasan-2col { display: grid !important; grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 11px !important; align-items: stretch !important; }',
+    '.portal-card-wajib, .portal-card-pinjaman, .portal-card-tagihan, .portal-card-instan { border-radius: 16px !important; padding: 14px 13px 11px !important; display: flex !important; flex-direction: column !important; justify-content: space-between !important; min-height: 136px !important; box-sizing: border-box !important; cursor: pointer !important; transition: transform 0.15s ease !important; }',
+    '.portal-card-wajib:active, .portal-card-pinjaman:active, .portal-card-tagihan:active, .portal-card-instan:active { transform: scale(0.98) !important; }',
+    '.portal-card-tagihan { background: linear-gradient(145deg, #eff6ff 0%, #dbeafe 100%) !important; border: 1px solid #93c5fd !important; box-shadow: 0 4px 12px rgba(59, 130, 246, 0.08) !important; }',
+    '.portal-card-tagihan * { color: #1e3a8a !important; }',
+    '.portal-card-instan { background: linear-gradient(145deg, #faf5ff 0%, #f3e8ff 100%) !important; border: 1px solid #d8b4fe !important; box-shadow: 0 4px 12px rgba(147, 51, 234, 0.08) !important; }',
+    '.portal-card-instan * { color: #581c87 !important; }',
+    '.koptri-4card-title { font-size: 11px !important; font-weight: 700 !important; opacity: 0.85 !important; margin-bottom: 4px !important; line-height: 1.25 !important; }',
+    '.koptri-4card-val { font-size: 18px !important; font-weight: 800 !important; letter-spacing: -0.3px !important; font-variant-numeric: tabular-nums !important; line-height: 1.2 !important; }',
+    '.koptri-4card-sub { margin-top: 8px !important; padding-top: 7px !important; font-size: 10.5px !important; font-weight: 600 !important; display: flex !important; justify-content: space-between !important; align-items: center !important; }',
+    '.portal-card-tagihan .koptri-4card-sub { border-top: 1px dashed rgba(30, 58, 138, 0.2) !important; }',
+    '.portal-card-instan .koptri-4card-sub { border-top: 1px dashed rgba(88, 28, 135, 0.2) !important; }',
+    '.portal-card-tagihan .koptri-card-hint { background: rgba(59, 130, 246, 0.12) !important; color: #1d4ed8 !important; margin-top: 8px !important; padding: 5px 8px !important; border-radius: 8px !important; font-size: 11px !important; font-weight: 700 !important; }',
+    '.portal-card-instan .koptri-card-hint { background: rgba(147, 51, 234, 0.12) !important; color: #6b21a8 !important; margin-top: 8px !important; padding: 5px 8px !important; border-radius: 8px !important; font-size: 11px !important; font-weight: 700 !important; }'
+  ].join('\n');
+  document.head.appendChild(st4);
+})();
+// === [END PATCH-ID: KOPTRI-P11-PART1] ===
+// === [START PATCH-ID: KOPTRI-P11-PART2] LOGIKA 4 KARTU & MODAL TAGIHAN TERDEKAT ===
+(function () {
+  function hitungRingkasan4Kartu() {
+    var sb = window.KOPTRI_SANDBOX || {};
+    var user = (window.STATE && STATE.user) ? STATE.user : {};
+    var riwayat = (window.STATE && Array.isArray(STATE.riwayat)) ? STATE.riwayat : new Array();
+    var wajibBln = Number(user.wajibBulan || (window.STATE && STATE.config && STATE.config.simpananWajibBulanan) || 100000);
+
+    var sisaReg = 0, cicilReg = 0, tJalan = 0, tTotal = 0;
+    var sisaIns = 0, tagIns = 0;
+
+    if (sb.aktif) {
+      if (sb.punyaReguler && Number(sb.sisaPokok) > 0) {
+        sisaReg = Number(sb.sisaPokok) || 0;
+        cicilReg = Number(sb.cicilanReguler) || 0;
+        tJalan = Number(sb.tenorJalan) || 0;
+        tTotal = Number(sb.tenorTotal) || 3;
+      }
+      if (sb.punyaInstan) {
+        sisaIns = Number(sb.nominalInstan) || 500000;
+        tagIns = sisaIns + Math.round(sisaIns * 0.02);
+      }
+      wajibBln = Number(sb.wajibBulan) || 100000;
+    } else {
+      for (var i = 0; i < riwayat.length; i++) {
+        var r = riwayat[i];
+        if (String(r.status || '').trim() !== 'Aktif') continue;
+        var jns = String(r.jenis || '').toLowerCase();
+        var sPokok = Number(r.sisaPokok || r.nominal || 0);
+        var cBln = Number(r.cicilanBulanan || r.totalCicilan || 0);
+        if (jns.indexOf('instan') !== -1) {
+          sisaIns += sPokok;
+          tagIns += (cBln > 0) ? cBln : (sPokok + Math.round(sPokok * 0.02));
+        } else {
+          sisaReg += sPokok;
+          cicilReg += cBln;
+          tTotal = Number(r.tenor) || 0;
+          var sTnr = (r.sisaTenor !== undefined) ? Number(r.sisaTenor) : tTotal;
+          tJalan = Math.max(0, tTotal - sTnr);
+        }
+      }
+    }
+
+    return {
+      sisaReg: sisaReg, cicilReg: cicilReg, tJalan: tJalan, tTotal: tTotal,
+      sisaIns: sisaIns, tagIns: tagIns, wajibBln: wajibBln,
+      totalTagihanTerdekat: cicilReg + tagIns + wajibBln
+    };
+  }
+
+  function bukaModalTagihanTerdekat() {
+    var d = hitungRingkasan4Kartu();
+    var helper = window.KOPTRI_HELPER_P08;
+    if (!helper) return;
+
+    var blnDepan = helper.formatBulan(new Date(), 1);
+    var html = new Array(
+      '<div style="background:#eff6ff;border:1px solid #93c5fd;border-radius:14px;padding:14px;margin-bottom:14px;">',
+      '<div style="font-size:11px;color:#1e40af;font-weight:600;">Estimasi Total Tagihan (' + blnDepan + ')</div>',
+      '<div style="font-size:22px;font-weight:800;color:#1e3a8a;margin:4px 0;">Rp ' + d.totalTagihanTerdekat.toLocaleString('id-ID') + '</div>',
+      '<div style="font-size:11px;color:#1d4ed8;">Akumulasi otomatis potongan gaji / pembayaran bulan berikutnya</div>',
+      '</div>',
+      '<div style="font-size:12px;font-weight:700;color:#334155;margin-bottom:8px;">Rincian Komponen Tagihan</div>',
+      '<div class="koptri-sched-item"><div><strong>Cicilan Reguler / Top Up</strong><br><span style="color:#64748b;font-size:11px;">' + (d.sisaReg > 0 ? 'Sisa pokok Rp ' + d.sisaReg.toLocaleString('id-ID') : 'Tidak ada cicilan aktif') + '</span></div><div style="font-weight:700;color:#0f172a;">Rp ' + d.cicilReg.toLocaleString('id-ID') + '</div></div>',
+      '<div class="koptri-sched-item"><div><strong>Tagihan Pinjaman Instan</strong><br><span style="color:#64748b;font-size:11px;">' + (d.sisaIns > 0 ? 'Pokok Rp ' + d.sisaIns.toLocaleString('id-ID') + ' + Bunga 2%' : 'Tidak ada pinjaman instan') + '</span></div><div style="font-weight:700;color:#0f172a;">Rp ' + d.tagIns.toLocaleString('id-ID') + '</div></div>',
+      '<div class="koptri-sched-item"><div><strong>Simpanan Wajib Bulanan</strong><br><span style="color:#64748b;font-size:11px;">Iuran rutin keanggotaan aktif</span></div><div style="font-weight:700;color:#065f46;">Rp ' + d.wajibBln.toLocaleString('id-ID') + '</div></div>'
+    );
+    helper.bukaModal('Rincian Total Tagihan Terdekat', html.join(''));
+  }
+
+  function bukaModalSisaInstan() {
+    var d = hitungRingkasan4Kartu();
+    var helper = window.KOPTRI_HELPER_P08;
+    if (!helper) return;
+
+    var html = new Array();
+    if (d.sisaIns <= 0) {
+      html.push('<div style="text-align:center;padding:24px 12px;color:#64748b;font-size:13px;">Tidak ada sisa pinjaman Instan yang berjalan saat ini.</div>');
+    } else {
+      var bunga = d.tagIns - d.sisaIns;
+      html.push(
+        '<div style="background:#faf5ff;border:1px solid #d8b4fe;border-radius:14px;padding:14px;margin-bottom:14px;">',
+        '<div style="font-size:11px;color:#6b21a8;font-weight:600;">Sisa Pokok Pinjaman Instan</div>',
+        '<div style="font-size:20px;font-weight:800;color:#581c87;margin:4px 0;">Rp ' + d.sisaIns.toLocaleString('id-ID') + '</div>',
+        '<div style="font-size:11px;color:#7e22ce;">Tenor 1 Bulan &bull; Jatuh tempo pembayaran bulan depan</div>',
+        '</div>',
+        '<div class="koptri-sched-item"><div><strong>Pelunasan Pinjaman Instan</strong><br><span style="color:#64748b;font-size:11px;">Pokok Rp ' + d.sisaIns.toLocaleString('id-ID') + ' + Jasa 2% (Rp ' + bunga.toLocaleString('id-ID') + ')</span></div><div style="text-align:right;"><div style="font-weight:700;color:#0f172a;">Rp ' + d.tagIns.toLocaleString('id-ID') + '</div><span class="koptri-sched-badge badge-jalan">' + helper.formatBulan(new Date(), 1) + '</span></div></div>'
+      );
+    }
+    helper.bukaModal('Rincian Pinjaman Instan', html.join(''));
+  }
+
+  function kelola4KartuRingkasan() {
+    var grid = document.querySelector('.koptri-ringkasan-2col');
+    var cWajib = document.querySelector('.portal-card-wajib');
+    var cPinjReg = document.querySelector('.portal-card-pinjaman');
+    if (!grid || !cWajib || !cPinjReg) return;
+
+    var d = hitungRingkasan4Kartu();
+
+    // Perbarui Kartu Pinjaman Reguler / Top Up (khusus Reguler & Top Up saja, tidak tercampur Instan)
+    var valTot = document.getElementById('valTotalSimpanan');
+    if (valTot) valTot.textContent = 'Rp ' + d.sisaReg.toLocaleString('id-ID');
+    var walk = document.createTreeWalker(cPinjReg, NodeFilter.SHOW_TEXT, null, false), tn;
+    while ((tn = walk.nextNode())) {
+      if ((tn.nodeValue || '').trim() === 'Sisa Pinjaman') tn.nodeValue = 'Sisa Reguler / Top Up';
+    }
+    var prog = cPinjReg.querySelector('.tenor-progress-wrap');
+    if (prog) {
+      var adaReg = d.sisaReg > 0 && d.tTotal > 0;
+      var pct = adaReg ? Math.min(100, Math.round((d.tJalan / d.tTotal) * 100)) : 0;
+      prog.innerHTML = '<div class="tenor-progress-meta"><span>Progres Tenor</span><span>' + (adaReg ? d.tJalan + ' / ' + d.tTotal + ' Bulan' : '-/-') + '</span></div><div class="tenor-bar-bg"><div class="tenor-bar-fill" style="width:' + pct + '%"></div></div>';
+    }
+
+    // Buat / Update Kartu Tagihan Terdekat (posisi ke-2 sejajar Simpanan Wajib)
+    var cTagihan = document.getElementById('koptri-card-tagihan');
+    if (!cTagihan) {
+      cTagihan = document.createElement('div');
+      cTagihan.id = 'koptri-card-tagihan';
+      cTagihan.className = 'portal-card-tagihan';
+      cTagihan.onclick = bukaModalTagihanTerdekat;
+      grid.insertBefore(cTagihan, cPinjReg);
+    }
+    cTagihan.innerHTML = '<div><div class="koptri-4card-title">Tagihan Terdekat</div><div class="koptri-4card-val">Rp ' + d.totalTagihanTerdekat.toLocaleString('id-ID') + '</div></div>' +
+      '<div><div class="koptri-4card-sub"><span>Jatuh Tempo</span><span>Bulan Depan</span></div>' +
+      '<div class="koptri-card-hint"><span>Rincian tagihan</span><span>&#8250;</span></div></div>';
+
+    // Buat / Update Kartu Sisa Pinjaman Instan (posisi ke-4 sejajar Sisa Reguler / Top Up)
+    var cInstan = document.getElementById('koptri-card-instan');
+    if (!cInstan) {
+      cInstan = document.createElement('div');
+      cInstan.id = 'koptri-card-instan';
+      cInstan.className = 'portal-card-instan';
+      cInstan.onclick = bukaModalSisaInstan;
+      grid.appendChild(cInstan);
+    }
+    cInstan.innerHTML = '<div><div class="koptri-4card-title">Sisa Pinjaman Instan</div><div class="koptri-4card-val">Rp ' + d.sisaIns.toLocaleString('id-ID') + '</div></div>' +
+      '<div><div class="koptri-4card-sub"><span>Tenor</span><span>' + (d.sisaIns > 0 ? '1 Bulan' : '-/-') + '</span></div>' +
+      '<div class="koptri-card-hint"><span>Detail instan</span><span>&#8250;</span></div></div>';
+  }
+
+  if (window.KOPTRI_APP) window.KOPTRI_APP.registerPatch('KOPTRI-P11', kelola4KartuRingkasan);
+  kelola4KartuRingkasan();
+  setInterval(kelola4KartuRingkasan, 400);
+})();
+// === [END PATCH-ID: KOPTRI-P11-PART2] ===
 
