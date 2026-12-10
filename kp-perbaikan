@@ -1,0 +1,134 @@
+// ============================================================================
+// kp-perbaikan.js: OVERRIDE TUNGGAL UNTUK MEMPERBAIKI kp-1 s.d. kp-4
+// ============================================================================
+(function () {
+  if (window.__KP_PERBAIKAN_ACTIVE__) return;
+  window.__KP_PERBAIKAN_ACTIVE__ = true;
+
+  var st = document.createElement('style');
+  st.textContent = [
+    'div#koptri-sim-box .koptri-sim-row { display:flex!important; justify-content:space-between!important; align-items:flex-start!important; gap:12px!important; padding:5px 0!important; border-bottom:1px dashed #e2e8f0!important; }',
+    'div#koptri-sim-box .koptri-sim-row span:first-child { flex:1!important; line-height:1.35!important; }',
+    'div#koptri-sim-box .koptri-sim-row span:last-child { white-space:nowrap!important; text-align:right!important; font-variant-numeric:tabular-nums!important; }',
+    'div#koptri-sim-box .koptri-sim-row.sim-highlight span { font-weight:700!important; color:#0f766e!important; }',
+    'div#koptri-sim-box .sim-divider { height:1px; background:#cbd5e1; margin:6px 0; }',
+    'div#koptri-sim-box .koptri-sim-row:last-child, div#koptri-sim-box .koptri-sim-row:last-child span { border-bottom:none!important; font-weight:700!important; color:#0f172a!important; font-size:13px!important; }'
+  ].join('\n');
+  document.head.appendChild(st);
+
+  window.KOPTRI_OVERRIDE = function (force) {
+    if (window.pasangKontrolBantu) window.pasangKontrolBantu();
+    var cfg = window.KOPTRI_CFG, sb = window.KOPTRI_SANDBOX;
+    if (!cfg || !sb) return;
+
+    var selJ = document.getElementById('jenisPinjaman');
+    var selN = document.getElementById('nominalPinjaman');
+    var selT = document.getElementById('tenorPinjaman');
+    var valTot = document.getElementById('valTotalSimpanan');
+    if (!selJ || !selN) return;
+
+    if (!selJ.dataset.ovBound) {
+      selJ.dataset.ovBound = '1';
+      selJ.addEventListener('change', function () { setTimeout(function () { window.KOPTRI_OVERRIDE(true); }, 10); });
+    }
+    if (!selN.dataset.ovBound) {
+      selN.dataset.ovBound = '1';
+      selN.addEventListener('change', function () { setTimeout(function () { window.KOPTRI_OVERRIDE(true); }, 10); });
+    }
+
+    var sisaReg = sb.aktif ? (sb.punyaReguler ? sb.sisaPokok : 0) : (valTot ? (Number((valTot.textContent || '').replace(/[^\d]/g, '')) || 0) : 0);
+    var adaIns = sb.aktif ? sb.punyaInstan : false;
+    var tagIns = adaIns ? (sb.nominalInstan + Math.round(sb.nominalInstan * 0.02)) : 0;
+    var wajibLunasTopUp = sisaReg + tagIns;
+
+    if (document.activeElement !== selJ) {
+      selJ.options[0].disabled = (sisaReg > 0);
+      selJ.options[0].textContent = (sisaReg > 0) ? 'Reguler (Nonaktif - Ada Pinjaman Aktif)' : 'Reguler';
+      selJ.options[1].disabled = (sisaReg <= 0);
+      selJ.options[1].textContent = (sisaReg <= 0) ? 'Top Up (Khusus Pinjaman Aktif)' : 'Top Up';
+      selJ.options[2].disabled = adaIns;
+      selJ.options[2].textContent = adaIns ? 'Instan (Nonaktif - Ada Instan Aktif)' : 'Instan';
+      if (selJ.options[selJ.selectedIndex] && selJ.options[selJ.selectedIndex].disabled) {
+        for (var x = 0; x < 3; x++) if (!selJ.options[x].disabled) { selJ.selectedIndex = x; break; }
+      }
+    }
+
+    var jenis = selJ.value || 'Reguler';
+    var list = (jenis === 'Instan') ? cfg.NOM_INSTAN : (jenis === 'Top Up' ? cfg.NOM_REG.filter(function (v) { return (v - Math.round(v * 0.01) - wajibLunasTopUp) > 0; }) : cfg.NOM_REG);
+    if (!list || list.length === 0) list = new Array(0);
+
+    if (document.activeElement !== selN) {
+      var beda = (selN.options.length !== list.length) || (Number(selN.options[0].value) !== list[0]);
+      if (beda) {
+        var pv = Number(selN.value) || 0; selN.innerHTML = '';
+        for (var k = 0; k < list.length; k++) {
+          var o = document.createElement('option'); o.value = String(list[k]);
+          o.textContent = list[k] > 0 ? ('Rp ' + list[k].toLocaleString('id-ID')) : 'Plafon Maksimal Tercapai';
+          selN.appendChild(o);
+        }
+        selN.value = (list.indexOf(pv) !== -1) ? String(pv) : String(list[0]);
+      }
+    }
+
+    var nom = Number(selN.value) || (list[0] || 0);
+    var tenor = cfg.hitungTenor(jenis, nom);
+    if (selT) {
+      var teksT = tenor + ' Bulan';
+      if (selT.options.length !== 1 || Number(selT.value) !== tenor || selT.options[0].textContent !== teksT) {
+        selT.innerHTML = '<option value="' + tenor + '">' + teksT + '</option>';
+        selT.value = String(tenor); selT.selectedIndex = 0;
+      }
+      selT.classList.add('koptri-readonly');
+      selT.setAttribute('tabindex', '-1');
+    }
+    var simB = document.getElementById('koptri-sim-box');
+    if (!simB && selT && selT.parentElement) { simB = document.createElement('div'); simB.id = 'koptri-sim-box'; selT.parentElement.appendChild(simB); }
+    var uid = (window.STATE && STATE.user) ? STATE.user.id : '';
+    var sig = ['OV', sb.aktif, sisaReg, sb.cicilanReguler, adaIns, sb.nominalInstan, uid, jenis, nom].join('|');
+
+    if (simB && (force || window.KOPTRI_LAST_SIG !== sig) && nom >= 500000) {
+      window.KOPTRI_LAST_SIG = sig;
+      if (sb.aktif) {
+        var adm = Math.round(nom * 0.01);
+        var pot = (jenis === 'Top Up') ? (sisaReg + tagIns) : 0;
+        var cair = Math.max(0, nom - adm - pot);
+        var cicil = (jenis === 'Instan') ? (nom + Math.round(nom * 0.02)) : (Math.round(nom / tenor) + Math.round((nom * 0.10) / 12));
+        var lain = (jenis === 'Instan' && sisaReg > 0) ? sb.cicilanReguler : 0;
+        var lblPot = (tagIns > 0) ? 'Pelunasan Pinjaman Sebelumnya<br><small style="color:#64748b">(Reguler + Instan)</small>' : 'Pelunasan Pinjaman Sebelumnya';
+        simB.innerHTML = '<div class="koptri-sim-box">' +
+          '<div class="koptri-sim-row"><span>Nominal Pengajuan</span><span>Rp ' + nom.toLocaleString('id-ID') + '</span></div>' +
+          '<div class="koptri-sim-row"><span>Biaya Administrasi (1%)</span><span>- Rp ' + adm.toLocaleString('id-ID') + '</span></div>' +
+          (pot > 0 ? '<div class="koptri-sim-row"><span>' + lblPot + '</span><span>- Rp ' + pot.toLocaleString('id-ID') + '</span></div>' : '') +
+          '<div class="koptri-sim-row sim-highlight"><span>Dana Diterima Bersih</span><span>Rp ' + cair.toLocaleString('id-ID') + '</span></div>' +
+          '<div class="sim-divider"></div>' +
+          '<div class="koptri-sim-row"><span>Cicilan Pinjaman (' + tenor + ' Bulan)</span><span>Rp ' + cicil.toLocaleString('id-ID') + ' / bulan</span></div>' +
+          '<div class="koptri-sim-row"><span>Simpanan Wajib per Bulan</span><span>+ Rp ' + sb.wajibBulan.toLocaleString('id-ID') + '</span></div>' +
+          (lain > 0 ? '<div class="koptri-sim-row"><span>Cicilan Pinjaman Reguler Berjalan</span><span>+ Rp ' + lain.toLocaleString('id-ID') + '</span></div>' : '') +
+          '<div class="koptri-sim-row"><span>Estimasi Total Tagihan Bulan Depan</span><span>Rp ' + (sb.wajibBulan + lain + cicil).toLocaleString('id-ID') + '</span></div></div>';
+      } else {
+        if (window.KOPTRI_CACHE[sig]) { simB.innerHTML = window.KOPTRI_CACHE[sig]; return; }
+        google.script.run.withSuccessHandler(function (r) {
+          if (!r || !r.ok || !r.data) return;
+          var h = r.data.hitungan, w = 100000, lain = Math.max(0, h.tagihanBulanDepan - h.cicilanPinjamanIni - w);
+          var potF = h.potonganPelunasan + (jenis === 'Top Up' ? lain : 0), cairF = Math.max(0, h.pokok - h.biayaAdmin - potF);
+          var lainF = (jenis === 'Top Up') ? 0 : lain, totF = w + lainF + h.cicilanPinjamanIni;
+          var lblLain = (jenis === 'Instan') ? 'Cicilan Pinjaman Reguler Berjalan' : 'Tagihan Pinjaman Instan Berjalan';
+          var lblPotR = (jenis === 'Top Up' && lain > 0) ? 'Pelunasan Pinjaman Sebelumnya<br><small style="color:#64748b">(Reguler + Instan)</small>' : 'Pelunasan Pinjaman Sebelumnya';
+          var htm = '<div class="koptri-sim-box">' +
+            '<div class="koptri-sim-row"><span>Nominal Pengajuan</span><span>Rp ' + h.pokok.toLocaleString('id-ID') + '</span></div>' +
+            '<div class="koptri-sim-row"><span>Biaya Administrasi (1%)</span><span>- Rp ' + h.biayaAdmin.toLocaleString('id-ID') + '</span></div>' +
+            (potF > 0 ? '<div class="koptri-sim-row"><span>' + lblPotR + '</span><span>- Rp ' + potF.toLocaleString('id-ID') + '</span></div>' : '') +
+            '<div class="koptri-sim-row sim-highlight"><span>Dana Diterima Bersih</span><span>Rp ' + cairF.toLocaleString('id-ID') + '</span></div>' +
+            '<div class="sim-divider"></div>' +
+            '<div class="koptri-sim-row"><span>Cicilan Pinjaman (' + r.data.tenorFinal + ' Bulan)</span><span>Rp ' + h.cicilanPinjamanIni.toLocaleString('id-ID') + ' / bulan</span></div>' +
+            '<div class="koptri-sim-row"><span>Simpanan Wajib per Bulan</span><span>+ Rp ' + w.toLocaleString('id-ID') + '</span></div>' +
+            (lainF > 0 ? '<div class="koptri-sim-row"><span>' + lblLain + '</span><span>+ Rp ' + lainF.toLocaleString('id-ID') + '</span></div>' : '') +
+            '<div class="koptri-sim-row"><span>Estimasi Total Tagihan Bulan Depan</span><span>Rp ' + totF.toLocaleString('id-ID') + '</span></div></div>';
+          window.KOPTRI_CACHE[sig] = htm; if (window.KOPTRI_LAST_SIG === sig) simB.innerHTML = htm;
+        }).portalHitungSimulasiKoptri(uid, jenis, nom);
+      }
+    }
+  };
+
+  setInterval(function () { window.KOPTRI_OVERRIDE(false); }, 250);
+})();
