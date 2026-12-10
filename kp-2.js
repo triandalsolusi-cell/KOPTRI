@@ -12,6 +12,8 @@
     'div#koptri-sim-box .koptri-sim-row:last-child,div#koptri-sim-box .koptri-sim-row:last-child span{border-bottom:none!important;font-weight:700!important;color:#0f172a!important;font-size:13px!important}' +
     '.koptri-readonly{background:#e2e8f0!important;color:#334155!important;font-weight:700!important;pointer-events:none}' +
     '.btn-refresh-mobile{background:rgba(255,255,255,.18);border:1px solid rgba(255,255,255,.35);color:#fff;padding:6px 10px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer}' +
+    '#koptri-toast{position:fixed;top:-55px;left:50%;transform:translateX(-50%);background:#0f766e;color:#fff;padding:9px 18px;border-radius:999px;font-size:12px;font-weight:700;z-index:10001;box-shadow:0 6px 18px rgba(0,0,0,.25);transition:top .3s ease;white-space:nowrap}' +
+    '#koptri-toast.show{top:16px}' +
     '#koptri-sim-fab{position:fixed;right:14px;bottom:72px;z-index:9999;background:#0f172a;color:#f8fafc;border:1px solid #334155;border-radius:999px;padding:8px 14px;font-size:11px;font-weight:700;cursor:pointer}' +
     '#koptri-sim-fab.active-mode{background:#d97706;border-color:#fbbf24;color:#fff}' +
     '#koptri-sim-drawer{position:fixed;left:12px;right:12px;bottom:116px;z-index:9999;background:#fff;border:1px solid #cbd5e1;border-radius:16px;padding:14px;box-shadow:0 10px 25px rgba(0,0,0,.2);font-size:12px;color:#1e293b;display:none;max-width:440px;margin:0 auto}' +
@@ -21,18 +23,65 @@
   document.head.appendChild(s);
 })();
 
+window.koptriShowToast = function (pesan) {
+  var t = document.getElementById('koptri-toast');
+  if (!t) { t = document.createElement('div'); t.id = 'koptri-toast'; document.body.appendChild(t); }
+  t.textContent = pesan;
+  t.classList.add('show');
+  setTimeout(function () { t.classList.remove('show'); }, 2400);
+};
+
+window.koptriReloadGithubScripts = function (callback) {
+  var base = 'https://github.io';
+  var files = new Array('kp-1.js', 'kp-2.js', 'kp-3.js', 'kp-4.js');
+  var loaded = 0;
+  for (var i = 0; i < files.length; i++) {
+    var sc = document.createElement('script');
+    sc.src = base + files[i] + '?v=' + Date.now();
+    sc.async = false;
+    sc.onload = sc.onerror = function () {
+      loaded++;
+      if (loaded >= files.length && typeof callback === 'function') callback();
+    };
+    document.body.appendChild(sc);
+  }
+};
+
 window.koptriMobileRefresh = function (btnEl) {
   var uid = (window.STATE && STATE.user && STATE.user.id) ? STATE.user.id : sessionStorage.getItem('KOPTRI_DEV_LOGIN_ID');
-  if (!uid) { location.reload(); return; }
   if (btnEl) btnEl.style.opacity = '0.5';
-  google.script.run.withSuccessHandler(function (res) {
-    if (btnEl) btnEl.style.opacity = '1';
-    if (res && res.success) {
-      window.KOPTRI_CACHE = {};
-      STATE.user = res.user; STATE.config = res.config;
-      STATE.riwayat = res.riwayat || []; STATE.pendingKetua = res.pendingKetua || [];
-      if (typeof renderApp === 'function') renderApp();
+  window.koptriShowToast('Memperbarui aplikasi & data...');
+  window.koptriReloadGithubScripts(function () {
+    if (!uid) {
+      if (btnEl) btnEl.style.opacity = '1';
+      window.koptriShowToast('Aplikasi berhasil diperbarui');
+      return;
+    }
+    google.script.run.withSuccessHandler(function (res) {
+      if (btnEl) btnEl.style.opacity = '1';
+      if (res && res.success) {
+        window.KOPTRI_CACHE = {};
+        STATE.user = res.user; STATE.config = res.config;
+        STATE.riwayat = res.riwayat || []; STATE.pendingKetua = res.pendingKetua || [];
+        if (typeof renderApp === 'function') renderApp();
+      }
       if (window.KOPTRI_RUN) window.KOPTRI_RUN(true);
-    } else { location.reload(); }
-  }).portalApi_login(uid);
+      window.koptriShowToast('Berhasil diperbarui');
+    }).portalApi_login(uid);
+  });
 };
+
+(function () {
+  var startY = 0;
+  document.addEventListener('touchstart', function (e) {
+    if (window.scrollY <= 2 && e.touches.length === 1) startY = e.touches[0].clientY;
+  }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    if (startY > 0 && window.scrollY <= 2 && e.changedTouches.length === 1) {
+      if (e.changedTouches[0].clientY - startY > 110) {
+        window.koptriMobileRefresh(document.getElementById('btnRefreshMobile'));
+      }
+    }
+    startY = 0;
+  }, { passive: true });
+})();
