@@ -1,15 +1,28 @@
-window.KOPTRI_SANDBOX = {
-  aktif: false,
-  punyaReguler: false,
-  sisaPokok: 1500000,
-  cicilanReguler: 1025000,
-  tenorJalan: 2,
-  tenorTotal: 3,
-  punyaInstan: false,
-  nominalInstan: 500000,
-  wajibBulan: 100000
+// === [CORE: KP-1] REGISTRY, STATE & CONFIG ===
+window.KOPTRI_APP = window.KOPTRI_APP || {
+  version: '2.0-modular',
+  hooks: new Array(),
+  registerPatch: function (patchId, fn) {
+    for (var i = 0; i < this.hooks.length; i++) {
+      if (this.hooks[i].id === patchId) {
+        this.hooks[i].fn = fn;
+        return;
+      }
+    }
+    this.hooks.push({ id: patchId, fn: fn });
+  },
+  runPatches: function (ctx) {
+    for (var i = 0; i < this.hooks.length; i++) {
+      try { this.hooks[i].fn(ctx); } catch (e) { console.error('Patch error [' + this.hooks[i].id + ']:', e); }
+    }
+  }
 };
 
+window.KOPTRI_SANDBOX = {
+  aktif: false, punyaReguler: false, sisaPokok: 1500000,
+  cicilanReguler: 1025000, tenorJalan: 2, tenorTotal: 3,
+  punyaInstan: false, nominalInstan: 500000, wajibBulan: 100000
+};
 window.KOPTRI_CACHE = {};
 window.KOPTRI_LAST_SIG = '';
 
@@ -21,25 +34,5 @@ window.KOPTRI_CFG = {
   },
   NOM_INSTAN: new Array(500000, 600000, 700000, 800000, 900000),
   NOM_REG: new Array(1000000, 1500000, 2000000, 2500000, 3000000, 3500000, 4000000, 4500000, 5000000),
-  hitungTenor: function (j, n) {
-    if (j === 'Instan') return 1;
-    if (n <= 2000000) return 2;
-    if (n <= 3000000) return 3;
-    return 5;
-  }
+  hitungTenor: function (j, n) { return (j === 'Instan') ? 1 : (n <= 2000000 ? 2 : (n <= 3000000 ? 3 : 5)); }
 };
-
-(function () {
-  var s = document.createElement('style');
-  s.textContent = '.portal-hidden-box,.koptri-hide-legacy{display:none!important}' +
-    '.portal-equal-grid{display:grid!important;grid-template-columns:1fr 1fr!important;gap:12px!important}' +
-    '.portal-card-wajib{background:linear-gradient(135deg,#ecfdf5,#d1fae5)!important;border:1px solid #6ee7b7!important;border-radius:14px!important;padding:14px!important;display:flex!important;flex-direction:column!important;justify-content:space-between!important;min-height:112px!important}' +
-    '.portal-card-wajib *{color:#065f46!important}' +
-    '.portal-card-pinjaman{background:linear-gradient(135deg,#fffbeb,#fef3c7)!important;border:1px solid #fcd34d!important;border-radius:14px!important;padding:14px!important;display:flex!important;flex-direction:column!important;justify-content:space-between!important;min-height:112px!important}' +
-    '.portal-card-pinjaman *{color:#92400e!important}' +
-    '.tenor-progress-wrap{margin-top:8px;padding-top:6px;border-top:1px dashed rgba(146,64,14,.25)}' +
-    '.tenor-progress-meta{display:flex;justify-content:space-between;font-size:11px;font-weight:600;margin-bottom:4px}' +
-    '.tenor-bar-bg{width:100%;height:6px;background:rgba(146,64,14,.16);border-radius:999px;overflow:hidden}' +
-    '.tenor-bar-fill{height:100%;background:#d97706;border-radius:999px}';
-  document.head.appendChild(s);
-})();
