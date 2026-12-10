@@ -1,8 +1,24 @@
+// === [CORE: KP-3] PANEL SANDBOX & TOMBOL HEADER ===
+(function () {
+  var st = document.createElement('style');
+  st.textContent = [
+    '#koptri-sim-fab { position:fixed; right:14px; bottom:72px; z-index:9999; background:#0f172a; color:#f8fafc; border:1px solid #334155; border-radius:999px; padding:8px 14px; font-size:11px; font-weight:700; cursor:pointer; }',
+    '#koptri-sim-fab.active-mode { background:#d97706; border-color:#fbbf24; color:#fff; }',
+    '#koptri-sim-drawer { position:fixed; left:12px; right:12px; bottom:116px; z-index:9999; background:#fff; border:1px solid #cbd5e1; border-radius:16px; padding:14px; box-shadow:0 10px 25px rgba(0,0,0,.2); font-size:12px; color:#1e293b; display:none; max-width:440px; margin:0 auto; }',
+    '.sim-ctrl-row { margin-bottom:8px; } .sim-ctrl-row label { display:block; font-size:11px; font-weight:600; color:#475569; margin-bottom:3px; }',
+    '.sim-ctrl-row select, .sim-ctrl-row input { width:100%; padding:6px 8px; border:1px solid #cbd5e1; border-radius:8px; font-size:12px; box-sizing:border-box; }',
+    '.sim-grid-2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }',
+    '.sim-btn-apply { width:100%; padding:8px; border:none; border-radius:8px; background:#0d9488; color:#fff; font-weight:700; cursor:pointer; }'
+  ].join('\n');
+  document.head.appendChild(st);
+})();
+
 window.pasangKontrolBantu = function () {
   var logoutBtn = document.querySelector('.btn-logout');
   if (logoutBtn && !document.getElementById('btnRefreshMobile')) {
     var b = document.createElement('button');
-    b.id = 'btnRefreshMobile'; b.type = 'button'; b.className = 'btn-refresh-mobile';
+    b.id = 'btnRefreshMobile'; b.type = 'button';
+    b.style.cssText = 'background:rgba(255,255,255,0.18);border:1px solid rgba(255,255,255,0.35);color:#fff;padding:6px 10px;border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;';
     b.innerHTML = '&#8635;'; b.onclick = function () { window.koptriMobileRefresh(this); };
     logoutBtn.parentElement.insertBefore(b, logoutBtn);
   }
