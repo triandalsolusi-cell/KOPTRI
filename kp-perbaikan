@@ -9,34 +9,55 @@ if (window.KOPTRI_APP) {
   });
 }
 // === [END PATCH-ID: KOPTRI-P01] ===
-// === [START PATCH-ID: KOPTRI-P03] STOP BLINKING TOTAL SAAT POPUP DROPDOWN TERBUKA ===
+// === [START PATCH-ID: KOPTRI-P04] MATIKAN LOOP 250MS & KUNCI RENDER EVENT-DRIVEN ===
 (function () {
-  var pauseUntil = 0;
+  var isRendering = false;
+  var origFn = window.KOPTRI_RUN;
 
-  // Tahan eksekusi DOM dropdown selama 4 detik sejak user menyentuh/membuka select
-  ['touchstart', 'mousedown', 'focus'].forEach(function (evt) {
-    document.addEventListener(evt, function (e) {
-      if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
-        pauseUntil = Date.now() + 4000;
+  function safeEventDrivenRun(force) {
+    // Hanya izinkan eksekusi jika dipicu oleh event nyata (force === true)
+    if (!force || isRendering) return;
+    isRendering = true;
+    try {
+      if (typeof origFn === 'function') origFn(true);
+    } finally {
+      setTimeout(function () { isRendering = false; }, 60);
+    }
+  }
+
+  // Kunci properti window.KOPTRI_RUN agar tidak bisa ditimpa ulang oleh kp-4.js yang telat load
+  try {
+    Object.defineProperty(window, 'KOPTRI_RUN', {
+      configurable: true,
+      get: function () { return safeEventDrivenRun; },
+      set: function (newFn) {
+        if (typeof newFn === 'function' && newFn !== safeEventDrivenRun) {
+          origFn = newFn;
+          setTimeout(function () { safeEventDrivenRun(true); }, 30);
+        }
       }
-    }, true);
-  });
+    });
+  } catch (e) {
+    window.KOPTRI_RUN = safeEventDrivenRun;
+  }
 
-  // Begitu user selesai memilih (change), langsung buka kunci dan update seketika
+  // Jalankan hanya pada momen yang diperlukan (tidak saat popup dropdown terbuka)
   document.addEventListener('change', function (e) {
-    if (e.target && (e.target.id === 'jenisPinjaman' || e.target.id === 'nominalPinjaman')) {
-      pauseUntil = 0;
+    if (e.target && e.target.tagName === 'SELECT') {
+      safeEventDrivenRun(true);
     }
   }, true);
 
-  var baseRun = window.KOPTRI_RUN;
-  if (typeof baseRun === 'function' && !baseRun.__p03Guarded) {
-    var guardedRun = function (force) {
-      if (!force && Date.now() < pauseUntil) return;
-      return baseRun.apply(this, arguments);
-    };
-    guardedRun.__p03Guarded = true;
-    window.KOPTRI_RUN = guardedRun;
-  }
+  document.addEventListener('click', function (e) {
+    var t = e.target;
+    if (!t) return;
+    if (t.id === 'sb-apply' || t.id === 'btnRefreshMobile' || t.closest('.tab-btn')) {
+      setTimeout(function () { safeEventDrivenRun(true); }, 50);
+    }
+  }, true);
+
+  // Render awal saat halaman selesai dimuat
+  setTimeout(function () { safeEventDrivenRun(true); }, 150);
+  setTimeout(function () { safeEventDrivenRun(true); }, 700);
 })();
-// === [END PATCH-ID: KOPTRI-P03] ===
+// === [END PATCH-ID: KOPTRI-P04] ===
